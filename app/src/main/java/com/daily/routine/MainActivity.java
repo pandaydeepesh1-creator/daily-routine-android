@@ -638,15 +638,13 @@ public class MainActivity extends Activity {
                 if(record!=null){
                     JSONArray entries=record.optJSONArray("habits");int completed=0,missed=0;
                     if(entries!=null)for(int j=0;j<entries.length();j++){JSONObject e=entries.optJSONObject(j);if(e==null)continue;if("completed".equals(e.optString("status")))completed++;else missed++;}
-                    String mark=completed>0&&missed==0?"●":completed>0?"●":missed>0?"×":"";
+                    String mark=completed>0&&missed==0?"●":completed>0&&missed>0?"●":missed>0?"×":"";
                     if(!mark.isEmpty()){
                         android.text.SpannableString styled=new android.text.SpannableString(dayNumber+"\\n"+mark);
-                        int markColor=completed>0&&missed==0?0xFF2E9B59:completed>0?0xFFE0A323:0xFFD94A4A;
+                        int markColor=completed>0&&missed==0?0xFF2E9B59:completed>0&&missed>0?0xFFE0A323:0xFFD94A4A;
                         styled.setSpan(new android.text.style.ForegroundColorSpan(markColor),styled.length()-mark.length(),styled.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         dayCell.setText(styled);
                     }
-                    int tint=completed>0&&missed==0?0x18369B59:completed>0?0x18E0A323:missed>0?0x18D94A4A:0x00FFFFFF;
-                    dayCell.setBackground(shape(tint,dp(10)));
                 }else if(key.equals(today())){
                     dayCell.setBackground(shape(0x22FFFFFF,dp(10)));
                 }
@@ -654,9 +652,19 @@ public class MainActivity extends Activity {
             }
             week.addView(dayCell,cellParams);
         }
-        TextView legend=text("✓ Completed   • Mixed   × Missed   · Today",11,themeInkColor(theme),false);legend.setPadding(dp(2),dp(9),0,dp(8));panel.addView(legend);
+        LinearLayout legend=new LinearLayout(this);legend.setGravity(Gravity.CENTER);legend.setPadding(0,dp(8),0,dp(8));
+        addCalendarLegendItem(legend,"●","Completed",0xFF2E9B59);
+        addCalendarLegendItem(legend,"×","Not completed",0xFFD94A4A);
+        addCalendarLegendItem(legend,"●","Partial",0xFFE0A323);
+        panel.addView(legend,new LinearLayout.LayoutParams(-1,-2));
         Button summary=actionButton("Monthly Summary",themeAccentColor(theme),0xFFFFFFFF);summary.setTextSize(14);summary.setMinHeight(dp(46));summary.setOnClickListener(v->showMonthlySummary());panel.addView(summary,new LinearLayout.LayoutParams(-1,dp(46)));
-         historyDialog=new AlertDialog.Builder(this).setTitle("Habit history").setView(panel).setPositiveButton("Close",null).create();historyDialog.show();
+        historyDialog=new AlertDialog.Builder(this).setTitle("Habit history").setView(panel).setPositiveButton("Close",null).create();historyDialog.show();
+    }
+    void addCalendarLegendItem(LinearLayout parent,String symbol,String label,int color){
+        LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER);item.setPadding(dp(4),0,dp(4),0);
+        TextView mark=text(symbol,13,color,true);item.addView(mark);
+        TextView meaning=text(label,10,themeInkColor(theme),false);meaning.setPadding(dp(3),0,0,0);item.addView(meaning);
+        parent.addView(item,new LinearLayout.LayoutParams(0,-2,1));
     }
     void showHistoryDay(String day){
         JSONObject record=historyForDate(day);StringBuilder out=new StringBuilder();
@@ -675,17 +683,20 @@ public class MainActivity extends Activity {
     void showMonthlySummary(){
         String monthKey=new SimpleDateFormat("yyyyMM",Locale.US).format(historyMonth.getTime());
         java.util.LinkedHashMap<String,int[]> permanent=new java.util.LinkedHashMap<>();
-        java.util.LinkedHashMap<String,int[]> temporary=new java.util.LinkedHashMap<>();
+        JSONArray currentHabits=tasks();
+        for(int i=0;i<currentHabits.length();i++){
+            JSONObject habit=currentHabits.optJSONObject(i);if(habit==null)continue;
+            String name=habit.optString("text","Habit");String id=habit.optString("id",name);
+            permanent.put(id+"|"+name,new int[2]);
+        }
         JSONArray records=historyRecords();int totalDone=0,totalMissed=0,daysRecorded=0;
         for(int i=0;i<records.length();i++){
             JSONObject record=records.optJSONObject(i);if(record==null||!record.optString("date","").startsWith(monthKey))continue;
             daysRecorded++;JSONArray entries=record.optJSONArray("habits");if(entries==null)continue;
             for(int j=0;j<entries.length();j++){
-                JSONObject item=entries.optJSONObject(j);if(item==null)continue;
-                boolean isTemporary="temporary".equals(item.optString("kind","permanent"));
+                JSONObject item=entries.optJSONObject(j);if(item==null||"temporary".equals(item.optString("kind","permanent")))continue;
                 String name=item.optString("text","Habit");String id=item.optString("id",name);
-                java.util.LinkedHashMap<String,int[]> target=isTemporary?temporary:permanent;
-                int[] counts=target.get(id+"|"+name);if(counts==null){counts=new int[2];target.put(id+"|"+name,counts);}
+                int[] counts=permanent.get(id+"|"+name);if(counts==null){counts=new int[2];permanent.put(id+"|"+name,counts);}
                 if("completed".equals(item.optString("status"))){counts[0]++;totalDone++;}else{counts[1]++;totalMissed++;}
             }
         }
@@ -699,10 +710,9 @@ public class MainActivity extends Activity {
         addSummaryMetric(metrics,"MISSED",String.valueOf(totalMissed),0xFFFBE9E7,0xFFC33E38);
         addSummaryMetric(metrics,"SUCCESS",percent+"%",0xFFFFF3D8,0xFF946515);
         panel.addView(metrics,new LinearLayout.LayoutParams(-1,-2));
-        TextView days=text(daysRecorded+" days with saved records  ·  "+total+" habit records",11,themeInkColor(theme),false);
+        TextView days=text(daysRecorded+" days with saved records  ·  "+total+" permanent-habit records",11,themeInkColor(theme),false);
         days.setGravity(Gravity.CENTER);days.setPadding(0,dp(10),0,dp(14));panel.addView(days);
         addSummaryTable(panel,"PERMANENT HABITS",permanent);
-        addSummaryTable(panel,"TEMPORARY TASKS",temporary);
         new AlertDialog.Builder(this).setTitle("Monthly Summary").setView(scroll).setPositiveButton("Close",null).show();
     }
     void addSummaryMetric(LinearLayout parent,String label,String value,int background,int ink){
