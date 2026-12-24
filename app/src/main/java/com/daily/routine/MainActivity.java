@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         prefs=getSharedPreferences("routine",0); ensureToday(); buildUi(); createChannel();
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},10);
-        if(allDone()) scheduleNextMorning(); else scheduleHourly();
+        if(allDone()) AlarmReceiver.nextMorning(this); else scheduleHourly();
     }
     void ensureToday(){
         String today=new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date());
@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<TASKS.length;i++){
             final int n=i; boolean checked=prefs.getBoolean("task"+i,false); if(checked)done++;
             CheckBox cb=new CheckBox(this); cb.setText(TASKS[i]); cb.setTextSize(18); cb.setPadding(8,22,8,22); cb.setTextColor(0xFF172033); cb.setChecked(checked);
-            cb.setOnCheckedChangeListener((v,is)->{prefs.edit().putBoolean("task"+n,is).apply(); refresh(); if(allDone()){cancelAlarm(); scheduleNextMorning(); status.setText("All done. Enjoy the rest of your day!");} else scheduleHourly();});
+            cb.setOnCheckedChangeListener((v,is)->{prefs.edit().putBoolean("task"+n,is).apply(); refresh(); if(allDone()){cancelAlarm(); AlarmReceiver.nextMorning(this); status.setText("All done. Enjoy the rest of your day!");} else scheduleHourly();});
             list.addView(cb);
             View line=new View(this); line.setBackgroundColor(0xFFE1E6ED); list.addView(line,new LinearLayout.LayoutParams(-1,1));
         }
@@ -61,8 +61,5 @@ public class MainActivity extends Activity {
         catch(SecurityException e){am.set(AlarmManager.RTC_WAKEUP,when,alarmPending());}
     }
     void scheduleHourly(){if(!allDone())setAlarm(System.currentTimeMillis()+60*60*1000L);}
-    void scheduleNextMorning(){
-        Calendar c=Calendar.getInstance(); c.set(Calendar.HOUR_OF_DAY,8);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);if(c.getTimeInMillis()<=System.currentTimeMillis())c.add(Calendar.DAY_OF_YEAR,1);setAlarm(c.getTimeInMillis());
-    }
     void cancelAlarm(){((AlarmManager)getSystemService(ALARM_SERVICE)).cancel(alarmPending());}
 }
