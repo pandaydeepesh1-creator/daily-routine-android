@@ -12,6 +12,12 @@ public class AlarmReceiver extends BroadcastReceiver {
  static void nextMorning(Context c){java.util.Calendar cal=java.util.Calendar.getInstance();cal.set(java.util.Calendar.HOUR_OF_DAY,8);cal.set(java.util.Calendar.MINUTE,0);cal.set(java.util.Calendar.SECOND,0);cal.set(java.util.Calendar.MILLISECOND,0);if(cal.getTimeInMillis()<=System.currentTimeMillis())cal.add(java.util.Calendar.DAY_OF_YEAR,1);schedule(c,cal.getTimeInMillis());}
  static void show(Context c){
    SharedPreferences p=c.getSharedPreferences("routine",0);
+   String today=new java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.US).format(new java.util.Date());
+   if(!today.equals(p.getString("day",""))){
+     p.edit().putString("day",today).putString("unlock_notice_day","").apply();
+     try { JSONArray a=tasks(p); for(int i=0;i<a.length();i++)a.getJSONObject(i).put("done",false); p.edit().putString("tasks",a.toString()).apply(); } catch(Exception ignored) {}
+     p=c.getSharedPreferences("routine",0);
+   }
    if(allDone(p)){nextMorning(c);return;}
    Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
    PendingIntent full=PendingIntent.getActivity(c,2,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
