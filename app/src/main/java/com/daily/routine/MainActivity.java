@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
     String[] intervalNames={"25 minutes","45 minutes","1 hour","1 hour 30 minutes","2 hours","Custom…"};
     int theme=0;
     int[][] palettes={{0xFF102A43,0xFF2C5364,0xFFF3F7FB},{0xFF42275A,0xFF734B6D,0xFFFFF7FB},{0xFF134E5E,0xFF71B280,0xFFF3FBF6},{0xFF614385,0xFF516395,0xFFF7F5FF}};
-    String[] themeNames={"Ocean","Plum","Forest","Lavender"};
+    String[] themeNames={"Botanical","Sky","Lavender","Forest"};
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("routine",0);
         ensureToday(); ensureTasks(); createChannel(); buildUi();
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},10);
-        if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else scheduleNext();
+        if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
     }
 
     void ensureToday(){ RoutineState.ensureToday(this); }
@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
                 JSONObject backup=new JSONObject(raw.toString());if(!"daily-routine-backup-v1".equals(backup.optString("format")))throw new Exception("Unsupported backup file");
                 JSONArray restored=backup.getJSONArray("tasks");for(int n=0;n<restored.length();n++){JSONObject t=restored.getJSONObject(n);if(!t.has("text"))throw new Exception("Invalid task data");if(!t.has("id"))t.put("id",UUID.randomUUID().toString());}
                 prefs.edit().putString("tasks",restored.toString()).putInt("interval_minutes",Math.max(5,Math.min(360,backup.optInt("interval_minutes",60)))).putInt("theme",Math.max(0,Math.min(3,backup.optInt("theme",0)))).apply();
-                theme=prefs.getInt("theme",0);root.setBackgroundColor(themePaperColor(theme));refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
+                theme=prefs.getInt("theme",0);root.setBackground(new ThemeBackground(theme));refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
                 Toast.makeText(this,"Backup restored.",Toast.LENGTH_LONG).show();
             }
         }catch(Exception e){Toast.makeText(this,"Could not use that backup file: "+e.getMessage(),Toast.LENGTH_LONG).show();}
