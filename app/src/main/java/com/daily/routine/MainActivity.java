@@ -79,87 +79,173 @@ public class MainActivity extends Activity {
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
         theme=prefs.getInt("theme",0);
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(12),dp(18),dp(24));
+        root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18),dp(8),dp(18),dp(12));
         root.setBackground(new ThemeBackground(theme));
-        root.setClipChildren(false); root.setClipToPadding(false);
-        LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setGravity(Gravity.CENTER_HORIZONTAL);header.setPadding(4,18,4,18);
-        TextView eyebrow=text("A LITTLE SPACE FOR YOURSELF  •  "+new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()),10,themeAccentColor(theme),true);eyebrow.setGravity(Gravity.CENTER);header.addView(eyebrow);
-        TextView title=text("A calmer start,\none habit at a time.",29,themeInkColor(theme),false);title.setGravity(Gravity.CENTER);title.setLineSpacing(3,1.0f);title.setPadding(0,18,0,8);header.addView(title);
-        TextView subtitle=text("Small promises. Beautifully kept.",15,themeInkColor(theme),false);subtitle.setGravity(Gravity.CENTER);header.addView(subtitle);
-        Button themeBtn=smallButton("✦   "+new String[]{"Botanical","Sky","Lavender","Forest"}[Math.max(0,Math.min(3,theme))]+" theme  ·  Change");themeBtn.setTextColor(themeInkColor(theme));themeBtn.setBackground(shape(0xCCFFFFFF,dp(28)));themeBtn.setOnClickListener(v->chooseTheme());
-        Button activation=smallButton("◷   Morning starts at  "+activationLabel()+"   ·  Change");activation.setTextColor(themeInkColor(theme));activation.setBackground(shape(0xCCFFFFFF,dp(28)));activation.setOnClickListener(v->chooseActivationTime());
-        LinearLayout.LayoutParams ahp=new LinearLayout.LayoutParams(-1,dp(42));ahp.topMargin=7;header.addView(activation,ahp);
-        LinearLayout.LayoutParams thp=new LinearLayout.LayoutParams(-1,dp(42));thp.topMargin=15;header.addView(themeBtn,thp);root.addView(header);
-        LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,10,2,8);section.setBackgroundColor(Color.TRANSPARENT);section.setVisibility(View.VISIBLE);
-        LinearLayout sectionHead=new LinearLayout(this);sectionHead.setGravity(Gravity.CENTER_VERTICAL);sectionHead.setBackgroundColor(Color.TRANSPARENT);
-        TextView label=text("YOUR DAILY PROMISES",11,themeAccentColor(theme),true);sectionHead.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        progress=text("0 / 3",12,themeInkColor(theme),true);sectionHead.addView(progress);section.addView(sectionHead);
-        View line=new View(this);line.setBackground(shape(0x557A9A86,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,3);lp.topMargin=10;lp.bottomMargin=18;section.addView(line);
-        list=new LinearLayout(this);list.setOrientation(1);list.setVisibility(View.VISIBLE);list.setBackground(new ColorDrawable(Color.TRANSPARENT));list.setMinimumHeight(0);list.setClipChildren(false);section.addView(list,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout addRow=new LinearLayout(this);addRow.setOrientation(0);addRow.setGravity(Gravity.CENTER_VERTICAL);addRow.setBackgroundColor(Color.TRANSPARENT);addRow.setPadding(8,8,8,8);
-        TextView plus=text("+",27,themeAccentColor(theme),false);plus.setGravity(Gravity.CENTER);plus.setBackground(shape(0xCCFFFFFF,100));addRow.addView(plus,new LinearLayout.LayoutParams(48,48));
-        TextView addLabel=text("Add a habit",15,themeInkColor(theme),true);LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);alp.leftMargin=13;addRow.addView(addLabel,alp);
-        addRow.setOnClickListener(v->editTask(-1));addRow.setFocusable(true);LinearLayout.LayoutParams arp=new LinearLayout.LayoutParams(-1,-2);arp.topMargin=7;section.addView(addRow,arp);root.addView(section);
-        LinearLayout reminder=new LinearLayout(this);reminder.setOrientation(1);reminder.setPadding(2,22,2,0);
-        TextView remind=text("A GENTLE NUDGE",11,themeAccentColor(theme),true);reminder.addView(remind);
-        TextView hint=text("When should I remind you again?",14,themeInkColor(theme),false);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=7;hp.bottomMargin=12;reminder.addView(hint,hp);
-        HorizontalScrollView choicesScroll=new HorizontalScrollView(this);choicesScroll.setHorizontalScrollBarEnabled(false);LinearLayout choices=new LinearLayout(this);choices.setGravity(Gravity.CENTER_VERTICAL);
-        String[] labels={"25 min","45 min","1 hour","90 min","2 hours"};int[] values={25,45,60,90,120};
-        for(int i=0;i<labels.length;i++){final int value=values[i];Button choice=actionButton(labels[i],interval()==value?0xFF547665:0x66FFFFFF,interval()==value?0xFFFFFFFF:0xFF49695A);choice.setTextSize(12);choice.setMinWidth(0);choice.setPadding(13,0,13,0);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,42);cp.rightMargin=7;choices.addView(choice,cp);choice.setOnClickListener(v->{prefs.edit().putInt("interval_minutes",value).apply();if(!allDone())scheduleNext();buildUi();});}
-        choicesScroll.addView(choices);reminder.addView(choicesScroll);
-        Button custom=smallButton("＋  Custom time");custom.setTextColor(0xFF547665);custom.setBackground(shape(0x55FFFFFF,24));LinearLayout.LayoutParams cup=new LinearLayout.LayoutParams(-2,40);cup.topMargin=10;reminder.addView(custom,cup);custom.setOnClickListener(v->customInterval());
-        Button snooze=actionButton("Remind me later  →",0xFF547665,0xFFFFFFFF);snooze.setTextSize(14);snooze.setOnClickListener(v->{if(!allDone()){scheduleNext();finish();}});LinearLayout.LayoutParams sb=new LinearLayout.LayoutParams(-1,48);sb.topMargin=14;reminder.addView(snooze,sb);
-        status=text("",12,0xFF60786A,false);status.setGravity(Gravity.CENTER);status.setPadding(0,10,0,0);reminder.addView(status);
-        LinearLayout tools=new LinearLayout(this);tools.setGravity(Gravity.CENTER);tools.setPadding(0,12,0,4);
-        Button report=smallButton("Share progress");report.setTextColor(0xFF547665);report.setOnClickListener(v->shareStatus());
-        Button backup=smallButton("Backup / restore");backup.setTextColor(0xFF547665);backup.setOnClickListener(v->backupMenu());
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,42,1);tp.setMargins(3,0,3,0);tools.addView(report,tp);tools.addView(backup,tp);reminder.addView(tools);root.addView(reminder);
-        ScrollView page=new ScrollView(this);page.setFillViewport(true);page.setClipToPadding(false);page.setBackgroundColor(0x00000000);page.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(page);refresh();
+        root.setClipToPadding(false);
+
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER_HORIZONTAL);
+        header.setPadding(dp(2),dp(4),dp(2),dp(8));
+
+        TextView eyebrow=text("A LITTLE SPACE FOR YOURSELF  •  "+new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()),10,themeAccentColor(theme),true);
+        eyebrow.setGravity(Gravity.CENTER);
+        header.addView(eyebrow);
+
+        TextView title=text("A calmer start,\none habit at a time.",25,themeInkColor(theme),false);
+        title.setGravity(Gravity.CENTER);
+        title.setLineSpacing(1,1.0f);
+        title.setPadding(0,dp(5),0,dp(3));
+        header.addView(title);
+
+        LinearLayout settings=new LinearLayout(this);
+        settings.setOrientation(LinearLayout.HORIZONTAL);
+        settings.setGravity(Gravity.CENTER);
+        Button activation=smallButton("◷  "+activationLabel());
+        activation.setTextColor(themeInkColor(theme));
+        activation.setBackground(shape(0xCCFFFFFF,dp(24)));
+        activation.setOnClickListener(v->chooseActivationTime());
+        Button themeBtn=smallButton("✦  "+themeNames[Math.max(0,Math.min(3,theme))]);
+        themeBtn.setTextColor(themeInkColor(theme));
+        themeBtn.setBackground(shape(0xCCFFFFFF,dp(24)));
+        themeBtn.setOnClickListener(v->chooseTheme());
+        LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(40),1);
+        settingParams.setMargins(dp(3),dp(5),dp(3),0);
+        settings.addView(activation,settingParams);
+        LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(40),1);
+        themeParams.setMargins(dp(3),dp(5),dp(3),0);
+        settings.addView(themeBtn,themeParams);
+        header.addView(settings);
+        root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+
+        ScrollView page=new ScrollView(this);
+        page.setFillViewport(true);
+        page.setClipToPadding(false);
+        page.setVerticalScrollBarEnabled(false);
+        page.setBackgroundColor(Color.TRANSPARENT);
+
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_VERTICAL);
+        content.setPadding(0,dp(8),0,dp(12));
+
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(16),dp(16),dp(14));
+        card.setBackground(shape(themeCardColor(theme),dp(26)));
+        card.setElevation(dp(3));
+
+        LinearLayout cardHeading=new LinearLayout(this);
+        cardHeading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label=text("YOUR DAILY CHECKLIST",12,themeAccentColor(theme),true);
+        cardHeading.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        progress=text("0 / 3 complete",13,themeInkColor(theme),true);
+        cardHeading.addView(progress);
+        card.addView(cardHeading);
+
+        TextView instruction=text("Small promises, one at a time.",13,themeInkColor(theme),false);
+        instruction.setPadding(0,dp(5),0,dp(12));
+        card.addView(instruction);
+
+        list=new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setBackgroundColor(Color.TRANSPARENT);
+        card.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        content.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        page.addView(content,new ScrollView.LayoutParams(-1,-1));
+        root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+
+        LinearLayout reminderPanel=new LinearLayout(this);
+        reminderPanel.setOrientation(LinearLayout.VERTICAL);
+        reminderPanel.setPadding(dp(2),dp(10),dp(2),dp(2));
+        TextView reminderTitle=text("KEEP ME ON TRACK",11,themeAccentColor(theme),true);
+        reminderTitle.setGravity(Gravity.CENTER);
+        reminderPanel.addView(reminderTitle);
+
+        Button reminderButton=actionButton(reminderButtonLabel(),themeAccentColor(theme),0xFFFFFFFF);
+        reminderButton.setTextSize(15);
+        reminderButton.setMinHeight(dp(52));
+        reminderButton.setOnClickListener(v->chooseReminderInterval());
+        LinearLayout.LayoutParams reminderButtonParams=new LinearLayout.LayoutParams(-1,dp(52));
+        reminderButtonParams.topMargin=dp(7);
+        reminderPanel.addView(reminderButton,reminderButtonParams);
+
+        status=text("",11,themeInkColor(theme),false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0,dp(6),0,0);
+        reminderPanel.addView(status);
+        root.addView(reminderPanel,new LinearLayout.LayoutParams(-1,-2));
+
+        setContentView(root);
+        refresh();
     }
     Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(0xFFFFFFFF);b.setBackground(shape(0x33FFFFFF,30));return b;}
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
     int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
+    String reminderButtonLabel(){
+        int m=interval();
+        return "Remind me in "+intervalLabel(m)+"  ·  Change";
+    }
+    void chooseReminderInterval(){
+        String[] choices={"25 minutes","45 minutes","1 hour","90 minutes","2 hours","Custom time…"};
+        new AlertDialog.Builder(this).setTitle("When should I remind you?").setItems(choices,(d,which)->{
+            if(which==5){customInterval();return;}
+            int[] values={25,45,60,90,120};
+            prefs.edit().putInt("interval_minutes",values[which]).apply();
+            if(!allDone())scheduleNext();
+            buildUi();
+        }).setNegativeButton("Cancel",null).show();
+    }
     void refresh(){
-        // Render each task as a native Android Button. This avoids the invisible
-        // TextView row rendering seen on the affected Android 16 device.
         list.removeAllViews();
         list.setOrientation(LinearLayout.VERTICAL);
         list.setVisibility(View.VISIBLE);
-        list.setBackgroundColor(0x00000000);
-        list.setMinimumHeight(dp(1));
         JSONArray a=tasks();
         int done=completed();
         progress.setText(done+" / "+a.length()+" complete");
+
         for(int i=0;i<a.length();i++){
             JSONObject task=a.optJSONObject(i);
-            if(task==null) continue;
+            if(task==null)continue;
             final int index=i;
             final String name=task.optString("text","Untitled task");
             final boolean checked=task.optBoolean("done",false);
             final String emoji=task.optString("emoji",emojiFor(name));
+
             LinearLayout row=new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(16),dp(10),dp(14),dp(10));
-            row.setBackground(shape(checked?themeDoneColor(theme):themeCardColor(theme),dp(18)));
-            row.setMinimumHeight(dp(72));
+            row.setPadding(dp(13),dp(10),dp(12),dp(10));
+            row.setBackground(shape(checked?themeDoneColor(theme):0xFFFDFEFC,dp(18)));
+            row.setMinimumHeight(dp(66));
             row.setFocusable(true);
             row.setClickable(true);
             row.setContentDescription((checked?"Completed: ":"Not completed: ")+name);
-            TextView mark=text(checked?"✓":"",20,0xFFFFFFFF,true);
+
+            TextView mark=text(checked?"✓":"",19,0xFFFFFFFF,true);
             mark.setGravity(Gravity.CENTER);
             mark.setBackground(circle(checked?themeAccentColor(theme):0x00FFFFFF,themeAccentColor(theme)));
-            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(34),dp(34));mp.rightMargin=dp(13);row.addView(mark,mp);
+            LinearLayout.LayoutParams markParams=new LinearLayout.LayoutParams(dp(32),dp(32));
+            markParams.rightMargin=dp(11);
+            row.addView(mark,markParams);
+
             TextView symbol=text(emoji,21,themeInkColor(theme),false);
-            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(34),-2);ep.rightMargin=dp(10);row.addView(symbol,ep);
-            TextView labelText=text(name,17,checked?0xFF718078:themeInkColor(theme),!checked);
-            labelText.setGravity(Gravity.CENTER_VERTICAL);labelText.setMaxLines(2);
-            labelText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(labelText,new LinearLayout.LayoutParams(0,-2,1));
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,dp(76));
-            params.bottomMargin=dp(8);
-            list.addView(row,params);
+            LinearLayout.LayoutParams emojiParams=new LinearLayout.LayoutParams(dp(32),-2);
+            emojiParams.rightMargin=dp(8);
+            row.addView(symbol,emojiParams);
+
+            TextView taskLabel=text(name,16,checked?0xFF718078:themeInkColor(theme),!checked);
+            taskLabel.setGravity(Gravity.CENTER_VERTICAL);
+            taskLabel.setMaxLines(2);
+            taskLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(taskLabel,new LinearLayout.LayoutParams(0,-2,1));
+
+            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
+            rowParams.bottomMargin=dp(8);
+            list.addView(row,rowParams);
+
             row.setOnClickListener(v->{
                 try{
                     JSONArray fresh=tasks();
@@ -175,8 +261,34 @@ public class MainActivity extends Activity {
             });
             row.setOnLongClickListener(v->{taskMenu(index);return true;});
         }
-        list.requestLayout();
-        status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"I'll gently remind you in "+intervalLabel(interval())+".");
+
+        LinearLayout addRow=new LinearLayout(this);
+        addRow.setOrientation(LinearLayout.HORIZONTAL);
+        addRow.setGravity(Gravity.CENTER_VERTICAL);
+        addRow.setPadding(dp(12),dp(9),dp(10),dp(9));
+        addRow.setBackground(shape(0x22FFFFFF,dp(18)));
+        TextView plus=text("+",25,themeAccentColor(theme),false);
+        plus.setGravity(Gravity.CENTER);
+        addRow.addView(plus,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        TextView addLabel=text("Add habits",15,themeAccentColor(theme),true);
+        LinearLayout.LayoutParams addLabelParams=new LinearLayout.LayoutParams(-2,-2);
+        addLabelParams.leftMargin=dp(9);
+        addRow.addView(addLabel,addLabelParams);
+        addRow.setFocusable(true);
+        addRow.setClickable(true);
+        addRow.setOnClickListener(v->editTask(-1));
+        LinearLayout.LayoutParams addParams=new LinearLayout.LayoutParams(-1,-2);
+        addParams.topMargin=dp(2);
+        list.addView(addRow,addParams);
+
+        status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"Next reminder: "+intervalLabel(interval())+".");
+        // Refresh the reminder button label after interval changes or task completion.
+        View reminderView=root.getChildAt(root.getChildCount()-1);
+        if(reminderView instanceof LinearLayout){
+            LinearLayout panel=(LinearLayout)reminderView;
+            if(panel.getChildCount()>1 && panel.getChildAt(1) instanceof Button)
+                ((Button)panel.getChildAt(1)).setText(reminderButtonLabel());
+        }
     }
     String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
     String intervalLabel(int m){return m<60?m+" minutes":m==60?"1 hour":(m/60)+"h "+(m%60==0?"":m%60+"m");}
