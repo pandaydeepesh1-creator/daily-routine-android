@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     int themeDoneColor(int t){return t==1?0xFFD8E9EC:t==2?0xFFE8DFF0:t==3?0xFFDCE8D7:0xFFDCE8D9;}
     GradientDrawable circle(int fill,int stroke){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(fill);d.setStroke(dp(2),stroke);return d;}
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
+    GradientDrawable oval(int color){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(color);return d;}
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void applySystemBarInsets(){
         if(Build.VERSION.SDK_INT>=30){
@@ -138,7 +139,7 @@ public class MainActivity extends Activity {
         activation.setGravity(Gravity.CENTER);
         activation.setIncludeFontPadding(false);
         activation.setPadding(dp(12),dp(8),dp(12),dp(8));
-        activation.setBackground(shape(0xCCFFFFFF,dp(40)));
+        activation.setBackground(oval(0xCCFFFFFF));
         activation.setMinHeight(dp(64));
         activation.setClickable(true);
         activation.setFocusable(true);
@@ -148,7 +149,7 @@ public class MainActivity extends Activity {
         themeBtn.setGravity(Gravity.CENTER);
         themeBtn.setIncludeFontPadding(false);
         themeBtn.setPadding(dp(12),dp(8),dp(12),dp(8));
-        themeBtn.setBackground(shape(0xCCFFFFFF,dp(40)));
+        themeBtn.setBackground(oval(0xCCFFFFFF));
         themeBtn.setMinHeight(dp(64));
         themeBtn.setClickable(true);
         themeBtn.setFocusable(true);
