@@ -390,6 +390,7 @@ public class MainActivity extends Activity {
             AlarmReceiver.nextMorning(this);
         }else{
             scheduleNext();
+            ReminderTimerService.start(this);
         }
         finish();
     }
