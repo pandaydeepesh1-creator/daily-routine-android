@@ -680,6 +680,7 @@ public class MainActivity extends Activity {
         }else out.append("No saved history for this date.");
         new AlertDialog.Builder(this).setTitle("Daily details").setMessage(out.toString()).setPositiveButton("Close",null).show();
     }
+    // Monthly totals count permanent habits only; every current permanent habit is listed, including zero-activity habits.
     void showMonthlySummary(){
         String monthKey=new SimpleDateFormat("yyyyMM",Locale.US).format(historyMonth.getTime());
         java.util.LinkedHashMap<String,int[]> permanent=new java.util.LinkedHashMap<>();
