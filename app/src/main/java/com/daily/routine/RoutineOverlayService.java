@@ -49,8 +49,29 @@ public class RoutineOverlayService extends Service {
         RoutineState.processEndOfDay(this);
         if(RoutineState.afterDeadline(this) || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        boolean alreadyVisible=overlay!=null;
         showOverlay();
+        if(!alreadyVisible && overlay!=null) vibrateForChecklist();
         return START_NOT_STICKY;
+    }
+
+    private void vibrateForChecklist(){
+        if(!RoutineState.preferences(this).getBoolean("vibration_enabled",true))return;
+        Vibrator vibrator;
+        if(Build.VERSION.SDK_INT>=31){
+            VibratorManager manager=(VibratorManager)getSystemService(VIBRATOR_MANAGER_SERVICE);
+            vibrator=manager==null?null:manager.getDefaultVibrator();
+        }else{
+            vibrator=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+        }
+        if(vibrator==null || !vibrator.hasVibrator())return;
+        try{
+            if(Build.VERSION.SDK_INT>=26){
+                vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,180,100,180},-1));
+            }else{
+                vibrator.vibrate(360);
+            }
+        }catch(SecurityException ignored){}
     }
 
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
