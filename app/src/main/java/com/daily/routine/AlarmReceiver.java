@@ -96,6 +96,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         } else if (RoutineState.completedActivities(c) == 0) {
             cancel(c);
         } else if (RoutineState.activationReached(c)) {
+            long existing = RoutineState.nextReminderMillis(c);
+            if (existing > System.currentTimeMillis()) {
+                schedule(c, Math.min(existing, RoutineState.nextDeadlineMillis(c)));
+                return;
+            }
             long next = System.currentTimeMillis() + RoutineState.intervalMinutes(c) * 60000L;
             long cutoff = RoutineState.nextDeadlineMillis(c);
             if (next > cutoff) next = cutoff;
@@ -196,6 +201,8 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
 
+        // The shared countdown has now expired. Clear it before showing or deferring the reminder.
+        RoutineState.setNextReminderMillis(c, 0L);
         KeyguardManager keyguard = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock", true).apply();
