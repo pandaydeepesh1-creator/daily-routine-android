@@ -475,6 +475,8 @@ public class MainActivity extends Activity {
         TextView mark=text(checked?"✓":"",19,0xFFFFFFFF,true);mark.setGravity(Gravity.CENTER);mark.setBackground(circle(checked?themeAccentColor(theme):0x00FFFFFF,themeAccentColor(theme)));
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(32),dp(32));mp.rightMargin=dp(10);row.addView(mark,mp);
         mark.setContentDescription(checked?"Mark "+name+" incomplete":"Mark "+name+" complete");
+        mark.setEnabled(!afterNine());
+        mark.setAlpha(afterNine()?0.45f:1f);
         mark.setOnClickListener(v->toggleTaskCompletion(index,temporary));
         TextView symbol=text(emoji,20,themeInkColor(theme),false);LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(30),-2);ep.rightMargin=dp(7);row.addView(symbol,ep);
         TextView label=text(name,15,checked?0xFF718078:themeInkColor(theme),!checked);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
