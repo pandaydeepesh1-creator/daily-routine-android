@@ -133,10 +133,10 @@ public class MainActivity extends Activity {
         themeBtn.setTextColor(themeInkColor(theme));
         themeBtn.setBackground(shape(0xCCFFFFFF,dp(24)));
         themeBtn.setOnClickListener(v->chooseTheme());
-        LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(40),1);
+        LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(54),1);
         settingParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(activation,settingParams);
-        LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(40),1);
+        LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(54),1);
         themeParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(themeBtn,themeParams);
         header.addView(settings);
