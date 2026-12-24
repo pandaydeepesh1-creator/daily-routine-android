@@ -66,7 +66,12 @@ public class MainActivity extends Activity {
     }
     void cancelAlarm(){((AlarmManager)getSystemService(ALARM_SERVICE)).cancel(alarmPending());}
 
-    int themePaperColor(int t){return t==1?0xFFE7F1F5:t==2?0xFFF0EAF5:t==3?0xFFE5EEE5:0xFFF3E8D8;}
+    int themePaperColor(int t){return t==1?0xFFEAF3F7:t==2?0xFFF2ECF8:t==3?0xFFE8F0E5:0xFFF5EBDD;}
+    int themeInkColor(int t){return t==1?0xFF294B5A:t==2?0xFF514064:t==3?0xFF314A38:0xFF35483A;}
+    int themeAccentColor(int t){return t==1?0xFF54899B:t==2?0xFF8B72A8:t==3?0xFF63865E:0xFF6C8A69;}
+    int themeCardColor(int t){return t==1?0xFFF8FCFD:t==2?0xFFFFFCFF:t==3?0xFFF8FBF5:0xFFFFFCF5;}
+    int themeDoneColor(int t){return t==1?0xFFD8E9EC:t==2?0xFFE8DFF0:t==3?0xFFDCE8D7:0xFFDCE8D9;}
+    GradientDrawable circle(int fill,int stroke){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(fill);d.setStroke(dp(2),stroke);return d;}
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
