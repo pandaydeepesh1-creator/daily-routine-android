@@ -199,7 +199,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             // The full-screen alarm notification remains available as the Android-approved fallback.
         }
         RoutineState.preferences(c).edit()
-            .putString("unlock_notice_day", RoutineState.todayKey())
+            .putString("unlock_notice_day", RoutineState.todayKey(c))
             .putBoolean("reminder_pending_unlock", false)
             .apply();
         return true;
@@ -209,9 +209,9 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (i != null && "com.daily.routine.DAY_END".equals(i.getAction())) {
             // Finish the day that scheduled this alarm, even if Android
             // delivers it a little after midnight.
-            String endingDay = RoutineState.preferences(c).getString("day", RoutineState.todayKey());
+            String endingDay = RoutineState.preferences(c).getString("day", RoutineState.todayKey(c));
             RoutineState.finishDay(c, endingDay);
-            if (endingDay.equals(RoutineState.todayKey())) {
+            if (endingDay.equals(RoutineState.todayKey(c))) {
                 if (RoutineState.preferences(c).getBoolean("app_foreground", false)) {
                     c.sendBroadcast(new Intent("com.daily.routine.TEMPORARY_REVIEW").setPackage(c.getPackageName()));
                 } else {
