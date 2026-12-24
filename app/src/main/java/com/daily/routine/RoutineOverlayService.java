@@ -180,7 +180,11 @@ public class RoutineOverlayService extends Service {
             if(!canContinue)return;
             if(RoutineState.allDone(this)){
                 AlarmReceiver.cancel(this);AlarmReceiver.nextMorning(this);
-            }else AlarmReceiver.scheduleNextReminder(this);
+                ReminderTimerService.stop(this);
+            }else{
+                AlarmReceiver.scheduleNextReminder(this);
+                ReminderTimerService.start(this);
+            }
             closeOverlay();
         });
         actionRow.addView(remind,new LinearLayout.LayoutParams(0,dp(54),1f));
