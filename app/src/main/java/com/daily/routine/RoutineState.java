@@ -44,6 +44,7 @@ public final class RoutineState {
  }
  public static void processEndOfDay(Context c){if(afterNine())finishDay(c,todayKey());}
  public static boolean allDone(Context c){JSONArray a=tasks(c);if(a.length()==0)return true;for(int i=0;i<a.length();i++){JSONObject h=a.optJSONObject(i);if(h!=null&&!h.optBoolean("done",false))return false;}return true;}
+ public static int completedActivities(Context c){int count=0;JSONArray a=tasks(c);for(int i=0;i<a.length();i++){JSONObject h=a.optJSONObject(i);if(h!=null&&h.optBoolean("done",false))count++;}JSONArray temp=temporaryTasks(c);String today=todayKey();for(int i=0;i<temp.length();i++){JSONObject t=temp.optJSONObject(i);if(t!=null&&today.equals(t.optString("date",""))&&t.optBoolean("done",false))count++;}return count;}
  public static long nextReminderMillis(Context c){return preferences(c).getLong("next_reminder_at",0L);}
  public static void setNextReminderMillis(Context c,long t){preferences(c).edit().putLong("next_reminder_at",t).apply();}
  public static int intervalMinutes(Context c){return Math.max(5,Math.min(360,preferences(c).getInt("interval_minutes",60)));}
