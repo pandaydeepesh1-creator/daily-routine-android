@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     String[] themeNames={"Botanical","Sky","Lavender","Forest"};
     boolean pendingPromptShown=false;
     Calendar historyMonth=Calendar.getInstance();
+    AlertDialog historyDialog;
     boolean deadlineReceiverRegistered=false;
     private final BroadcastReceiver deadlineReviewReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
@@ -615,8 +616,8 @@ public class MainActivity extends Activity {
         TextView month=text(new SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(historyMonth.getTime()),18,themeInkColor(theme),true);month.setGravity(Gravity.CENTER);
         TextView next=text("›",30,themeAccentColor(theme),true);next.setGravity(Gravity.CENTER);next.setPadding(dp(14),0,dp(14),0);
         monthBar.addView(previous);monthBar.addView(month,new LinearLayout.LayoutParams(0,-2,1));monthBar.addView(next);panel.addView(monthBar);
-        previous.setOnClickListener(v->{historyMonth.add(Calendar.MONTH,-1);showHistoryCalendar();});
-        next.setOnClickListener(v->{historyMonth.add(Calendar.MONTH,1);showHistoryCalendar();});
+        previous.setOnClickListener(v->{historyMonth.add(Calendar.MONTH,-1);if(historyDialog!=null)historyDialog.dismiss();showHistoryCalendar();});
+        next.setOnClickListener(v->{historyMonth.add(Calendar.MONTH,1);if(historyDialog!=null)historyDialog.dismiss();showHistoryCalendar();});
         LinearLayout weekdays=new LinearLayout(this);String[] labels={"S","M","T","W","T","F","S"};
         for(String day:labels){TextView cell=text(day,12,themeAccentColor(theme),true);cell.setGravity(Gravity.CENTER);weekdays.addView(cell,new LinearLayout.LayoutParams(0,dp(32),1));}panel.addView(weekdays);
         Calendar monthStart=(Calendar)historyMonth.clone();monthStart.set(Calendar.DAY_OF_MONTH,1);
@@ -651,7 +652,7 @@ public class MainActivity extends Activity {
         }
         TextView legend=text("✓ Completed   • Mixed   × Missed   · Today",11,themeInkColor(theme),false);legend.setPadding(dp(2),dp(9),0,dp(8));panel.addView(legend);
         Button summary=actionButton("Monthly Summary",themeAccentColor(theme),0xFFFFFFFF);summary.setTextSize(14);summary.setMinHeight(dp(46));summary.setOnClickListener(v->showMonthlySummary());panel.addView(summary,new LinearLayout.LayoutParams(-1,dp(46)));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Habit history").setView(panel).setPositiveButton("Close",null).create();dialog.show();
+         historyDialog=new AlertDialog.Builder(this).setTitle("Habit history").setView(panel).setPositiveButton("Close",null).create();historyDialog.show();
     }
     void showHistoryDay(String day){
         JSONObject record=historyForDate(day);StringBuilder out=new StringBuilder();
