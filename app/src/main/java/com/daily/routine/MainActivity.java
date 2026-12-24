@@ -343,7 +343,8 @@ public class MainActivity extends Activity {
         for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&t.optBoolean("needs_decision",false)&&!t.optBoolean("done",false)){pendingPromptShown=true;final String id=t.optString("id");new AlertDialog.Builder(this).setTitle("Temporary task not completed").setMessage("“"+t.optString("text")+"” was not completed. What would you like to do?").setNegativeButton("Delete task",(d,w)->resolveTemporary(id,false,null)).setPositiveButton("Schedule for a date",(d,w)->chooseRescheduleDate(id)).setOnCancelListener(d->pendingPromptShown=false).show();return;}}
     }
     void chooseRescheduleDate(String id){
-        Calendar c=Calendar.getInstance();new DatePickerDialog(this,(view,y,mo,d)->{Calendar selected=Calendar.getInstance();selected.set(y,mo,d);resolveTemporary(id,true,new SimpleDateFormat("yyyyMMdd",Locale.US).format(selected.getTime()));},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();
+        Calendar c=Calendar.getInstance();DatePickerDialog picker=new DatePickerDialog(this,(view,y,mo,d)->{Calendar selected=Calendar.getInstance();selected.set(y,mo,d);resolveTemporary(id,true,new SimpleDateFormat("yyyyMMdd",Locale.US).format(selected.getTime()));},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));
+        picker.getDatePicker().setMinDate(System.currentTimeMillis()-1000L);picker.setOnCancelListener(d->pendingPromptShown=false);picker.show();
     }
     void resolveTemporary(String id,boolean reschedule,String date){
         JSONArray a=temporaryTasks(),kept=new JSONArray();for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;if(id.equals(t.optString("id"))){if(reschedule)try{t.put("date",date);t.put("done",false);t.put("needs_decision",false);}catch(Exception ignored){}else continue;}kept.put(t);}
