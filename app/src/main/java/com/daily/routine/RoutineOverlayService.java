@@ -47,7 +47,7 @@ public class RoutineOverlayService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         RoutineState.ensureToday(this);
         RoutineState.processEndOfDay(this);
-        if(RoutineState.afterNine() || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
+        if(RoutineState.afterDeadline(this) || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
         showOverlay();
         return START_NOT_STICKY;
@@ -105,10 +105,10 @@ public class RoutineOverlayService extends Service {
             row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);body.addView(row,rp);
             row.setOnClickListener(v->{
-                if(RoutineState.afterNine())return;
+                if(RoutineState.afterDeadline(this))return;
                 JSONArray fresh=tasks();JSONObject task=fresh.optJSONObject(index);if(task==null)return;
                 try{task.put("done",!task.optBoolean("done",false));}catch(Exception ignored){}
-                save(fresh);renderOverlay();
+                save(fresh);if(RoutineState.allDone(this)){AlarmReceiver.cancel(this);AlarmReceiver.nextMorning(this);}renderOverlay();
             });
         }
         JSONArray temporary=RoutineState.temporaryTasks(this);
@@ -126,7 +126,7 @@ public class RoutineOverlayService extends Service {
                 mark.setBackground(circle);row.addView(mark,new LinearLayout.LayoutParams(dp(32),dp(32)));
                 TextView name=label(item.optString("emoji","✨")+"   "+item.optString("text","Task"),16,ink(),!tempDone);name.setPadding(dp(12),0,0,0);
                 row.addView(name,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);body.addView(row,rp);
-                row.setOnClickListener(v->{if(RoutineState.afterNine())return;JSONArray fresh=RoutineState.temporaryTasks(this);JSONObject task=fresh.optJSONObject(tempIndex);if(task==null)return;try{task.put("done",!task.optBoolean("done",false));}catch(Exception ignored){}RoutineState.saveTemporaryTasks(this,fresh);renderOverlay();});
+                row.setOnClickListener(v->{if(RoutineState.afterDeadline(this))return;JSONArray fresh=RoutineState.temporaryTasks(this);JSONObject task=fresh.optJSONObject(tempIndex);if(task==null)return;try{task.put("done",!task.optBoolean("done",false));}catch(Exception ignored){}RoutineState.saveTemporaryTasks(this,fresh);if(RoutineState.allDone(this)){AlarmReceiver.cancel(this);AlarmReceiver.nextMorning(this);}renderOverlay();});
             }
         }
         TextView hint=label("Complete at least one habit to continue.",13,ink(),false);
