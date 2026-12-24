@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
     void saveTasks(JSONArray a){prefs.edit().putString("permanent_tasks",a.toString()).apply();}
     JSONArray temporaryTasks(){return RoutineState.temporaryTasks(this);}
     void saveTemporaryTasks(JSONArray a){RoutineState.saveTemporaryTasks(this,a);}
-    String today(){return RoutineState.todayKey();}
+    String today(){return RoutineState.todayKey(this);}
     boolean afterNine(){return RoutineState.afterDeadline(this);}
     boolean allDone(){return RoutineState.allDone(this);}
     int completed(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optBoolean("done",false))n++;return n;}
