@@ -4,6 +4,9 @@ import android.app.*;
 import android.app.KeyguardManager;
 import android.content.*;
 import android.os.Build;
+import android.content.pm.PackageManager;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class AlarmReceiver extends BroadcastReceiver {
     private static final int ALARM_REQUEST = 1;
@@ -103,6 +106,39 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
     }
 
+    private static void notifyPendingTemporaryTasks(Context c) {
+        JSONArray tasks = RoutineState.temporaryTasks(c);
+        int count = 0;
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject task = tasks.optJSONObject(i);
+            if (task != null && task.optBoolean("needs_decision", false)
+                && !task.optBoolean("done", false)) count++;
+        }
+        if (count == 0) return;
+        if (Build.VERSION.SDK_INT >= 33
+            && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+
+        Intent open = new Intent(c, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent content = PendingIntent.getActivity(c, 2102, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(c, "routine_alarm")
+            : new Notification.Builder(c);
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Review unfinished temporary tasks")
+            .setContentText(count == 1 ? "One task needs your decision." : count + " tasks need your decision.")
+            .setStyle(new Notification.BigTextStyle().bigText(
+                "Open Daily Routine to delete unfinished temporary tasks or schedule them for another date."))
+            .setContentIntent(content)
+            .setAutoCancel(true)
+            .setPriority(Notification.PRIORITY_HIGH);
+        NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) {
+            try { manager.notify(2102, builder.build()); } catch (SecurityException ignored) {}
+        }
+    }
+
     static boolean show(Context c) {
         RoutineState.ensureToday(c);
         RoutineState.processEndOfDay(c);
@@ -127,6 +163,13 @@ public class AlarmReceiver extends BroadcastReceiver {
             // delivers it a little after midnight.
             String endingDay = RoutineState.preferences(c).getString("day", RoutineState.todayKey());
             RoutineState.finishDay(c, endingDay);
+            if (endingDay.equals(RoutineState.todayKey())) {
+                if (RoutineState.preferences(c).getBoolean("app_foreground", false)) {
+                    c.sendBroadcast(new Intent("com.daily.routine.TEMPORARY_REVIEW").setPackage(c.getPackageName()));
+                } else {
+                    notifyPendingTemporaryTasks(c);
+                }
+            }
             c.stopService(new Intent(c, RoutineOverlayService.class));
             cancel(c);
             RoutineState.ensureToday(c);
