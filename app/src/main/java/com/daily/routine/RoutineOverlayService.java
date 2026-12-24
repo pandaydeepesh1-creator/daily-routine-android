@@ -167,8 +167,15 @@ public class RoutineOverlayService extends Service {
         Button remind=new Button(this);
         remind.setAllCaps(false);remind.setTextColor(Color.WHITE);remind.setTextSize(15);
         remind.setBackground(shape(accent(),dp(18)));
-        remind.setText(RoutineState.allDone(this)?"All tasks completed · Close":"Remind me after "+intervalText);
-        remind.setEnabled(canContinue);remind.setAlpha(RoutineState.allDone(this)?0.68f:(canContinue?1f:.5f));
+        long reminderRemaining=RoutineState.nextReminderMillis(this)-System.currentTimeMillis();
+        boolean reminderWaiting=reminderRemaining>0L&&!RoutineState.allDone(this)&&!RoutineState.afterDeadline(this);
+        if(reminderWaiting){
+            long seconds=(reminderRemaining+999L)/1000L;
+            remind.setText(String.format(Locale.getDefault(),"Reminder in %02d:%02d",seconds/60L,seconds%60L));
+        }else{
+            remind.setText(RoutineState.allDone(this)?"All tasks completed · Close":"Remind me after "+intervalText);
+        }
+        remind.setEnabled(canContinue&&!reminderWaiting);remind.setAlpha(RoutineState.allDone(this)?0.68f:(canContinue&&!reminderWaiting?1f:.5f));
         remind.setOnClickListener(v->{
             if(!canContinue)return;
             if(RoutineState.allDone(this)){
