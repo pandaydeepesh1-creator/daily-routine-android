@@ -22,7 +22,7 @@ public class AlarmReceiver extends BroadcastReceiver {
  }
  static void show(Context c){
    SharedPreferences p=c.getSharedPreferences("routine",0);
-   if(!today().equals(p.getString("day",""))){p.edit().clear().putString("day",today()).apply();}
+   if(!today().equals(p.getString("day",""))){p.edit().clear().putString("day",today()).apply();p=c.getSharedPreferences("routine",0);}
    if(allDone(p)){nextMorning(c);return;}
    Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
    PendingIntent full=PendingIntent.getActivity(c,2,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
