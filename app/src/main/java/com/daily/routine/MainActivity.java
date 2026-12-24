@@ -36,13 +36,16 @@ public class MainActivity extends Activity {
 
     void ensureToday(){ RoutineState.ensureToday(this); }
     void ensureTasks(){
-        JSONArray existing=tasks();
-        if(existing.length()==0){
-            JSONArray a=new JSONArray();
-            addJsonTask(a,"Drink vinegar water",false);
-            addJsonTask(a,"Take my medicine before meal",false);
-            addJsonTask(a,"Go for a walk",false);
-            prefs.edit().putString("tasks",a.toString()).apply();
+        if(!prefs.getBoolean("tasks_initialized",false)){
+            JSONArray existing=tasks();
+            if(existing.length()==0){
+                JSONArray a=new JSONArray();
+                addJsonTask(a,"Drink vinegar water",false);
+                addJsonTask(a,"Take my medicine before meal",false);
+                addJsonTask(a,"Go for a walk",false);
+                prefs.edit().putString("tasks",a.toString()).apply();
+            }
+            prefs.edit().putBoolean("tasks_initialized",true).apply();
         }
     }
     void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
