@@ -133,9 +133,12 @@ public final class RoutineState {
         }
 
         if (!previous.isEmpty() && !previous.equals(today)) {
-            // Finalize yesterday first so temporary tasks receive a permanent
-            // completed/missed history entry before unresolved ones are removed.
-            finishDay(c, previous);
+            // Finalize the previous cycle only if that cycle actually reached
+            // its morning activation. This avoids inventing a missed day when
+            // the app is first installed during the overnight inactive period.
+            if (previous.equals(p.getString("cycle_started_day", ""))) {
+                finishDay(c, previous);
+            }
 
             JSONArray temp = temporaryTasks(c);
             JSONArray kept = new JSONArray();
@@ -170,6 +173,11 @@ public final class RoutineState {
                 .putLong("next_reminder_at", 0L)
                 .putBoolean("reminder_pending_unlock", false)
                 .apply();
+        }
+
+        // Mark a cycle as started only during its active window.
+        if (activationReached(c) && !pastDeadlineTime(c)) {
+            p.edit().putString("cycle_started_day", today).apply();
         }
     }
 
