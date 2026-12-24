@@ -123,7 +123,9 @@ public class MainActivity extends Activity {
         LinearLayout settings=new LinearLayout(this);
         settings.setOrientation(LinearLayout.HORIZONTAL);
         settings.setGravity(Gravity.CENTER);
-        Button activation=smallButton("◷  "+activationLabel());
+        Button activation=smallButton("Morning starts from\n"+activationLabel());
+        activation.setTextSize(11);
+        activation.setGravity(Gravity.CENTER);
         activation.setTextColor(themeInkColor(theme));
         activation.setBackground(shape(0xCCFFFFFF,dp(24)));
         activation.setOnClickListener(v->chooseActivationTime());
@@ -184,10 +186,12 @@ public class MainActivity extends Activity {
         reminderTitle.setGravity(Gravity.CENTER);
         reminderPanel.addView(reminderTitle);
 
-        Button reminderButton=actionButton(reminderButtonLabel(),themeAccentColor(theme),0xFFFFFFFF);
+        Button reminderButton=actionButton(allDone()?"All tasks completed":reminderButtonLabel(),themeAccentColor(theme),0xFFFFFFFF);
         reminderButton.setTextSize(15);
         reminderButton.setMinHeight(dp(52));
-        reminderButton.setOnClickListener(v->chooseReminderInterval());
+        reminderButton.setEnabled(!allDone());
+        reminderButton.setAlpha(allDone()?0.55f:1f);
+        reminderButton.setOnClickListener(v->{if(!allDone())chooseReminderInterval();});
         LinearLayout.LayoutParams reminderButtonParams=new LinearLayout.LayoutParams(-1,dp(52));
         reminderButtonParams.topMargin=dp(7);
         reminderPanel.addView(reminderButton,reminderButtonParams);
@@ -306,8 +310,13 @@ public class MainActivity extends Activity {
         View reminderView=root.getChildAt(root.getChildCount()-1);
         if(reminderView instanceof LinearLayout){
             LinearLayout panel=(LinearLayout)reminderView;
-            if(panel.getChildCount()>1 && panel.getChildAt(1) instanceof Button)
-                ((Button)panel.getChildAt(1)).setText(reminderButtonLabel());
+            if(panel.getChildCount()>1 && panel.getChildAt(1) instanceof Button){
+                Button reminder=(Button)panel.getChildAt(1);
+                boolean finished=allDone();
+                reminder.setText(finished?"All tasks completed":reminderButtonLabel());
+                reminder.setEnabled(!finished);
+                reminder.setAlpha(finished?0.55f:1f);
+            }
         }
     }
     String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
