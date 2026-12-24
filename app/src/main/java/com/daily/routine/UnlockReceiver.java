@@ -5,8 +5,8 @@ import java.util.*;
 public class UnlockReceiver extends BroadcastReceiver {
  @Override public void onReceive(Context c,Intent i){
    if(!Intent.ACTION_USER_PRESENT.equals(i.getAction()))return;
-   Calendar now=Calendar.getInstance();if(now.get(Calendar.HOUR_OF_DAY)<8)return;
-   SharedPreferences p=c.getSharedPreferences("routine",0);
+   SharedPreferences p=c.getSharedPreferences("routine",0);if(!AlarmReceiver.activationReached(p))return;
+   Calendar now=Calendar.getInstance();
    String day=new java.text.SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date());
    if(!day.equals(p.getString("day",""))){
      p.edit().putString("day",day).putString("unlock_notice_day","").apply();
