@@ -627,23 +627,22 @@ public class MainActivity extends Activity {
         LinearLayout week=null;
         for(int i=0;i<cells;i++){
             if(i%7==0){week=new LinearLayout(this);week.setGravity(Gravity.CENTER);panel.addView(week,new LinearLayout.LayoutParams(-1,dp(43)));}
-            TextView dayCell=text("",13,themeInkColor(theme),true);dayCell.setGravity(Gravity.CENTER);dayCell.setBackground(shape(0x00FFFFFF,dp(12)));
+            LinearLayout dayCell=new LinearLayout(this);dayCell.setOrientation(LinearLayout.VERTICAL);dayCell.setGravity(Gravity.CENTER);dayCell.setBackground(shape(0x00FFFFFF,dp(12)));
             LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,dp(39),1);cellParams.setMargins(dp(1),dp(1),dp(1),dp(1));
             int dayNumber=i-offset+1;
             if(dayNumber>=1&&dayNumber<=days){
                 Calendar date=(Calendar)monthStart.clone();date.set(Calendar.DAY_OF_MONTH,dayNumber);
                 String key=new SimpleDateFormat("yyyyMMdd",Locale.US).format(date.getTime());
                 JSONObject record=historyForDate(key);
-                dayCell.setText(String.valueOf(dayNumber));
+                TextView dateNumber=text(String.valueOf(dayNumber),13,themeInkColor(theme),true);dateNumber.setGravity(Gravity.CENTER);
+                dayCell.addView(dateNumber);
                 if(record!=null){
                     JSONArray entries=record.optJSONArray("habits");int completed=0,missed=0;
                     if(entries!=null)for(int j=0;j<entries.length();j++){JSONObject e=entries.optJSONObject(j);if(e==null)continue;if("completed".equals(e.optString("status")))completed++;else missed++;}
-                    String mark=completed>0&&missed==0?"●":completed>0&&missed>0?"●":missed>0?"×":"";
-                    if(!mark.isEmpty()){
-                        android.text.SpannableString styled=new android.text.SpannableString(dayNumber+"\\n"+mark);
-                        int markColor=completed>0&&missed==0?0xFF2E9B59:completed>0&&missed>0?0xFFE0A323:0xFFD94A4A;
-                        styled.setSpan(new android.text.style.ForegroundColorSpan(markColor),styled.length()-mark.length(),styled.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        dayCell.setText(styled);
+                    if(completed>0||missed>0){
+                        String mark=completed>0&&missed==0?"●":completed>0?"●":"×";
+                        int markColor=completed>0&&missed==0?0xFF2E9B59:completed>0?0xFFE0A323:0xFFD94A4A;
+                        TextView indicator=text(mark,7,markColor,true);indicator.setGravity(Gravity.CENTER);dayCell.addView(indicator);
                     }
                 }else if(key.equals(today())){
                     dayCell.setBackground(shape(0x22FFFFFF,dp(10)));
@@ -667,18 +666,55 @@ public class MainActivity extends Activity {
         parent.addView(item,new LinearLayout.LayoutParams(0,-2,1));
     }
     void showHistoryDay(String day){
-        JSONObject record=historyForDate(day);StringBuilder out=new StringBuilder();
-        try{Date parsed=new SimpleDateFormat("yyyyMMdd",Locale.US).parse(day);out.append(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(parsed)).append("\n\n");}catch(Exception ignored){}
+        JSONObject record=historyForDate(day);
+        String dateLabel=day;
+        try{Date parsed=new SimpleDateFormat("yyyyMMdd",Locale.US).parse(day);dateLabel=new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(parsed);}catch(Exception ignored){}
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(10),dp(8),dp(10),dp(8));scroll.addView(panel);
+        TextView date=text(dateLabel,15,themeInkColor(theme),true);date.setGravity(Gravity.CENTER);date.setPadding(0,dp(4),0,dp(12));panel.addView(date);
+        LinearLayout table=new LinearLayout(this);table.setOrientation(LinearLayout.VERTICAL);table.setBackground(shape(0xCCFFFFFF,dp(12)));table.setPadding(dp(5),dp(4),dp(5),dp(4));
+        addDailyDetailsRow(table,"Habit","Status",true);
+        boolean hasRows=false;
         if(record!=null){
             JSONArray entries=record.optJSONArray("habits");
-            if(entries!=null)for(int i=0;i<entries.length();i++){JSONObject item=entries.optJSONObject(i);if(item==null)continue;boolean done="completed".equals(item.optString("status"));out.append(done?"✓  ":"×  ").append(item.optString("text","Habit")).append(done?"  Completed":"  Missed").append("\n");}
-            if(entries==null||entries.length()==0)out.append("No habits were recorded for this date.");
+            if(entries!=null)for(int i=0;i<entries.length();i++){
+                JSONObject item=entries.optJSONObject(i);if(item==null)continue;
+                boolean done="completed".equals(item.optString("status"));
+                addDailyDetailsRow(table,item.optString("text","Habit"),done?"Completed":"Missed",false);hasRows=true;
+            }
         }else if(day.equals(today())){
-            out.append("Today's cycle is ").append(afterNine()?"closed.":"in progress.").append("\n\n");
-            JSONArray permanent=tasks();for(int i=0;i<permanent.length();i++){JSONObject item=permanent.optJSONObject(i);if(item!=null)out.append(item.optBoolean("done",false)?"✓  ":"○  ").append(item.optString("text","Habit")).append(item.optBoolean("done",false)?"  Completed":"  Not completed yet").append("\n");}
-            JSONArray temporary=temporaryTasks();for(int i=0;i<temporary.length();i++){JSONObject item=temporary.optJSONObject(i);if(item!=null&&day.equals(item.optString("date","")))out.append(item.optBoolean("done",false)?"✓  ":"○  ").append(item.optString("text","Task")).append(item.optBoolean("done",false)?"  Completed":"  Not completed yet").append("  (Temporary)\n");}
-        }else out.append("No saved history for this date.");
-        new AlertDialog.Builder(this).setTitle("Daily details").setMessage(out.toString()).setPositiveButton("Close",null).show();
+            JSONArray permanent=tasks();
+            for(int i=0;i<permanent.length();i++){
+                JSONObject item=permanent.optJSONObject(i);if(item==null)continue;
+                addDailyDetailsRow(table,item.optString("text","Habit"),item.optBoolean("done",false)?"Completed":"Not completed yet",false);hasRows=true;
+            }
+            JSONArray temporary=temporaryTasks();
+            for(int i=0;i<temporary.length();i++){
+                JSONObject item=temporary.optJSONObject(i);
+                if(item!=null&&day.equals(item.optString("date",""))){
+                    addDailyDetailsRow(table,item.optString("text","Task")+" (Temporary)",item.optBoolean("done",false)?"Completed":"Not completed yet",false);hasRows=true;
+                }
+            }
+        }
+        if(hasRows)panel.addView(table);
+        else{
+            TextView empty=text(record==null?"No saved history for this date.":"No habits were recorded for this date.",12,themeInkColor(theme),false);
+            empty.setGravity(Gravity.CENTER);empty.setPadding(dp(8),dp(12),dp(8),dp(12));panel.addView(empty);
+        }
+        new AlertDialog.Builder(this).setTitle("Daily details").setView(scroll).setPositiveButton("Close",null).show();
+    }
+    void addDailyDetailsRow(LinearLayout table,String habit,String statusValue,boolean header){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+        if(header)row.setBackground(shape(0xFFECEFEA,dp(8)));
+        TextView name=text(habit,header?11:12,themeInkColor(theme),header);
+        TextView statusText=text(statusValue,header?11:12,
+            header?themeInkColor(theme):("Completed".equals(statusValue)?0xFF267A43:("Missed".equals(statusValue)?0xFFC33E38:themeInkColor(theme))),true);
+        name.setGravity(Gravity.CENTER_VERTICAL);statusText.setGravity(Gravity.CENTER);
+        name.setPadding(dp(8),dp(10),dp(5),dp(10));statusText.setPadding(dp(5),dp(10),dp(8),dp(10));
+        row.addView(name,new LinearLayout.LayoutParams(0,-2,2.2f));
+        row.addView(statusText,new LinearLayout.LayoutParams(0,-2,1.0f));
+        table.addView(row);
+        if(!header){View line=new View(this);line.setBackgroundColor(0x18000000);table.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
     }
     // Monthly totals count permanent habits only; every current permanent habit is listed, including zero-activity habits.
     void showMonthlySummary(){
