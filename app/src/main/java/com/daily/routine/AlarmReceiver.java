@@ -51,6 +51,25 @@ public class AlarmReceiver extends BroadcastReceiver {
         schedule(context, RoutineState.nextActivationMillis(context));
     }
 
+    static void resumeReminder(Context context) {
+        if (RoutineState.allDone(context)) {
+            cancel(context);
+            nextMorning(context);
+            return;
+        }
+        if (!RoutineState.activationReached(context)) {
+            nextMorning(context);
+            return;
+        }
+        long next = RoutineState.nextReminderMillis(context);
+        if (next <= 0L) {
+            next = System.currentTimeMillis()
+                + RoutineState.intervalMinutes(context) * 60_000L;
+            RoutineState.setNextReminderMillis(context, next);
+        }
+        schedule(context, next);
+    }
+
     static void scheduleNextReminder(Context context) {
         if (RoutineState.allDone(context)) {
             cancel(context);
