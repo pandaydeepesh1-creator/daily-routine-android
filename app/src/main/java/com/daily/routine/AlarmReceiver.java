@@ -122,16 +122,20 @@ public class AlarmReceiver extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context c, Intent i) {
-        RoutineState.ensureToday(c);
         if (i != null && "com.daily.routine.DAY_END".equals(i.getAction())) {
-            RoutineState.finishDay(c, RoutineState.todayKey());
+            // Finish the day that scheduled this alarm, even if Android
+            // delivers it a little after midnight.
+            String endingDay = RoutineState.preferences(c).getString("day", RoutineState.todayKey());
+            RoutineState.finishDay(c, endingDay);
             c.stopService(new Intent(c, RoutineOverlayService.class));
             cancel(c);
+            RoutineState.ensureToday(c);
             nextMorning(c);
             scheduleDayEnd(c);
             return;
         }
 
+        RoutineState.ensureToday(c);
         RoutineState.processEndOfDay(c);
         if (RoutineState.afterDeadline(c)) {
             c.stopService(new Intent(c, RoutineOverlayService.class));
