@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
         if(index<0||index>=a.length()||target<0||target>=a.length())return;
         JSONObject current=a.optJSONObject(index),other=a.optJSONObject(target);
         if(current==null||other==null)return;
-        a.put(index,other);a.put(target,current);saveTasks(a);refresh();
+        try{a.put(index,other);a.put(target,current);}catch(JSONException ignored){return;}saveTasks(a);refresh();
     }
     void moveTemporaryTask(int index,int offset){
         JSONArray a=temporaryTasks();JSONObject current=a.optJSONObject(index);if(current==null)return;
@@ -456,7 +456,7 @@ public class MainActivity extends Activity {
         if(offset<0){for(int i=index-1;i>=0;i--){JSONObject item=a.optJSONObject(i);if(item!=null&&date.equals(item.optString("date",""))){target=i;break;}}}
         else{for(int i=index+1;i<a.length();i++){JSONObject item=a.optJSONObject(i);if(item!=null&&date.equals(item.optString("date",""))){target=i;break;}}}
         if(target<0)return;JSONObject other=a.optJSONObject(target);if(other==null)return;
-        a.put(index,other);a.put(target,current);saveTemporaryTasks(a);refresh();
+        try{a.put(index,other);a.put(target,current);}catch(JSONException ignored){return;}saveTemporaryTasks(a);refresh();
     }
     void taskMenu(int index){
         new AlertDialog.Builder(this).setTitle("Task priority and options")
