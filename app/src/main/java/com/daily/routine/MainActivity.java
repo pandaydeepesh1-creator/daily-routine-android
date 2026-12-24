@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
+import android.content.ClipData;
 import android.widget.*;
 import org.json.*;
 import java.text.SimpleDateFormat;
@@ -472,15 +473,79 @@ public class MainActivity extends Activity {
         row.setBackground(shape(checked?themeDoneColor(theme):0xFFFDFEFC,dp(18)));row.setMinimumHeight(dp(62));row.setFocusable(true);row.setClickable(true);
         TextView mark=text(checked?"✓":"",19,0xFFFFFFFF,true);mark.setGravity(Gravity.CENTER);mark.setBackground(circle(checked?themeAccentColor(theme):0x00FFFFFF,themeAccentColor(theme)));
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(32),dp(32));mp.rightMargin=dp(10);row.addView(mark,mp);
+        mark.setContentDescription(checked?"Mark "+name+" incomplete":"Mark "+name+" complete");
+        mark.setOnClickListener(v->toggleTaskCompletion(index,temporary));
         TextView symbol=text(emoji,20,themeInkColor(theme),false);LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(30),-2);ep.rightMargin=dp(7);row.addView(symbol,ep);
         TextView label=text(name,15,checked?0xFF718078:themeInkColor(theme),!checked);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         if(temporary){String date=task.optString("date","");TextView when=text(task.optBoolean("needs_decision",false)?"Needs decision":(date.equals(today())?"Today":date),10,themeAccentColor(theme),true);when.setPadding(dp(5),0,0,0);row.addView(when);}
+        TextView delete=text("×",21,0xFFD94B4B,true);delete.setGravity(Gravity.CENTER);delete.setBackground(oval(0x18D94B4B));delete.setContentDescription("Delete "+name);
+        LinearLayout.LayoutParams deleteParams=new LinearLayout.LayoutParams(dp(30),dp(30));deleteParams.leftMargin=dp(8);row.addView(delete,deleteParams);
+        delete.setOnClickListener(v->confirmDeleteTask(index,temporary,name));
+        attachEditGesture(row,index,temporary);attachEditGesture(symbol,index,temporary);attachEditGesture(label,index,temporary);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);list.addView(row,rp);
-        row.setOnClickListener(v->{if(temporary){if(afterNine())return;JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}else{
-            if(afterNine())return;JSONArray a=tasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTasks(a);
-            refresh();if(allDone())cancelAlarm();
-        }});
-        row.setOnLongClickListener(v->{if(temporary)temporaryTaskMenu(index);else taskMenu(index);return true;});
+        row.setOnLongClickListener(v->{
+            ClipData data=ClipData.newPlainText("routine-task",(temporary?"T:":"P:")+index);
+            View.DragShadowBuilder shadow=new View.DragShadowBuilder(row);
+            if(Build.VERSION.SDK_INT>=24)row.startDragAndDrop(data,shadow,row,0);else row.startDrag(data,shadow,row,0);
+            row.setAlpha(0.55f);return true;
+        });
+        row.setOnDragListener((target,event)->{
+            switch(event.getAction()){
+                case DragEvent.ACTION_DRAG_STARTED:return event.getClipDescription()!=null&&event.getClipDescription().hasMimeType("text/plain");
+                case DragEvent.ACTION_DRAG_ENTERED:target.setScaleX(1.025f);target.setScaleY(1.025f);target.setElevation(dp(8));return true;
+                case DragEvent.ACTION_DRAG_EXITED:target.setScaleX(1f);target.setScaleY(1f);target.setElevation(dp(0));return true;
+                case DragEvent.ACTION_DROP:
+                    try{String value=event.getClipData().getItemAt(0).getText().toString();String[] parts=value.split(":");boolean sourceTemp="T".equals(parts[0]);int source=Integer.parseInt(parts[1]);if(sourceTemp==temporary)reorderTask(source,index,temporary);}catch(Exception ignored){}
+                    return true;
+                case DragEvent.ACTION_DRAG_ENDED:target.setScaleX(1f);target.setScaleY(1f);target.setElevation(dp(0));target.setAlpha(1f);return true;
+            }
+            return true;
+        });
+    }
+    void toggleTaskCompletion(int index,boolean temporary){
+        if(afterNine())return;
+        if(temporary){
+            JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;
+            try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}
+            saveTemporaryTasks(a);
+        }else{
+            JSONArray a=tasks();JSONObject t=a.optJSONObject(index);if(t==null)return;
+            try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}
+            saveTasks(a);
+        }
+        refresh();if(allDone())cancelAlarm();
+    }
+    void attachEditGesture(View view,int index,boolean temporary){
+        GestureDetector detector=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDoubleTap(MotionEvent e){if(temporary)editTemporaryTask(index);else editTask(index);return true;}
+        });
+        view.setOnTouchListener((v,event)->{detector.onTouchEvent(event);return false;});
+    }
+    void confirmDeleteTask(int index,boolean temporary,String name){
+        new AlertDialog.Builder(this).setMessage("Delete “"+name+"”?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{
+                if(temporary){JSONArray a=temporaryTasks();if(index>=0&&index<a.length()){a.remove(index);saveTemporaryTasks(a);}}
+                else{JSONArray a=tasks();if(index>=0&&index<a.length()){a.remove(index);saveTasks(a);}}
+                refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else if(!afterNine())scheduleNext();
+            }).show();
+    }
+    void reorderTask(int source,int target,boolean temporary){
+        if(source==target)return;
+        JSONArray a=temporary?temporaryTasks():tasks();
+        if(source<0||target<0||source>=a.length()||target>=a.length())return;
+        JSONObject moving=a.optJSONObject(source),destination=a.optJSONObject(target);
+        if(moving==null||destination==null)return;
+        if(temporary&&!moving.optString("date","").equals(destination.optString("date","")))return;
+        try{
+            a.remove(source);
+            JSONArray reordered=new JSONArray();
+            for(int i=0;i<a.length()+1;i++){
+                if(i==target)reordered.put(moving);
+                if(i<a.length())reordered.put(a.opt(i));
+            }
+            if(temporary)saveTemporaryTasks(reordered);else saveTasks(reordered);
+        }catch(Exception ignored){return;}
+        refresh();
     }
     void addTemporaryTask(){
         LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(22,8,22,0);
