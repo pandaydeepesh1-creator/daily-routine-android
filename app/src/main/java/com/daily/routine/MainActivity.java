@@ -638,13 +638,17 @@ public class MainActivity extends Activity {
                 if(record!=null){
                     JSONArray entries=record.optJSONArray("habits");int completed=0,missed=0;
                     if(entries!=null)for(int j=0;j<entries.length();j++){JSONObject e=entries.optJSONObject(j);if(e==null)continue;if("completed".equals(e.optString("status")))completed++;else missed++;}
-                    if(missed==0&&completed>0)dayCell.setText(dayNumber+"\n✓");
-                    else if(completed>0)dayCell.setText(dayNumber+"\n•");
-                    else if(missed>0)dayCell.setText(dayNumber+"\n×");
-                    dayCell.setBackground(shape(missed==0?themeDoneColor(theme):(completed>0?0xFFEFE5D8:0xFFF4DDDA),dp(10)));
+                    String mark=completed>0&&missed==0?"●":completed>0?"●":missed>0?"×":"";
+                    if(!mark.isEmpty()){
+                        android.text.SpannableString styled=new android.text.SpannableString(dayNumber+"\\n"+mark);
+                        int markColor=completed>0&&missed==0?0xFF2E9B59:completed>0?0xFFE0A323:0xFFD94A4A;
+                        styled.setSpan(new android.text.style.ForegroundColorSpan(markColor),styled.length()-mark.length(),styled.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        dayCell.setText(styled);
+                    }
+                    int tint=completed>0&&missed==0?0x18369B59:completed>0?0x18E0A323:missed>0?0x18D94A4A:0x00FFFFFF;
+                    dayCell.setBackground(shape(tint,dp(10)));
                 }else if(key.equals(today())){
                     dayCell.setBackground(shape(0x22FFFFFF,dp(10)));
-                    dayCell.setText(dayNumber+"\n·");
                 }
                 dayCell.setOnClickListener(v->showHistoryDay(key));
             }
@@ -685,17 +689,55 @@ public class MainActivity extends Activity {
                 if("completed".equals(item.optString("status"))){counts[0]++;totalDone++;}else{counts[1]++;totalMissed++;}
             }
         }
-        StringBuilder out=new StringBuilder(new SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(historyMonth.getTime())).append("\n");
-        out.append("Days recorded: ").append(daysRecorded).append("\n");
-        int total=totalDone+totalMissed;out.append("Overall: ").append(totalDone).append(" completed · ").append(totalMissed).append(" missed");
-        if(total>0)out.append(" · ").append(Math.round(totalDone*100f/total)).append("% completion");
-        out.append("\n\nPERMANENT HABITS\n");
-        if(permanent.isEmpty())out.append("No permanent habit records.\n");
-        for(java.util.Map.Entry<String,int[]> e:permanent.entrySet())out.append(e.getKey().substring(e.getKey().indexOf('|')+1)).append("\n   Completed: ").append(e.getValue()[0]).append("   Missed: ").append(e.getValue()[1]).append("\n");
-        out.append("\nTEMPORARY TASKS\n");
-        if(temporary.isEmpty())out.append("No temporary task records.\n");
-        for(java.util.Map.Entry<String,int[]> e:temporary.entrySet())out.append(e.getKey().substring(e.getKey().indexOf('|')+1)).append("\n   Completed: ").append(e.getValue()[0]).append("   Missed: ").append(e.getValue()[1]).append("\n");
-        new AlertDialog.Builder(this).setTitle("Monthly Summary").setMessage(out.toString()).setPositiveButton("Close",null).show();
+        int total=totalDone+totalMissed;int percent=total==0?0:Math.round(totalDone*100f/total);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(14),dp(8),dp(14),dp(14));scroll.addView(panel);
+        TextView monthTitle=text(new SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(historyMonth.getTime()),18,themeInkColor(theme),true);
+        monthTitle.setGravity(Gravity.CENTER);monthTitle.setPadding(0,dp(4),0,dp(12));panel.addView(monthTitle);
+        LinearLayout metrics=new LinearLayout(this);metrics.setOrientation(LinearLayout.HORIZONTAL);metrics.setGravity(Gravity.CENTER);
+        addSummaryMetric(metrics,"COMPLETED",String.valueOf(totalDone),0xFFE5F3E8,0xFF267A43);
+        addSummaryMetric(metrics,"MISSED",String.valueOf(totalMissed),0xFFFBE9E7,0xFFC33E38);
+        addSummaryMetric(metrics,"SUCCESS",percent+"%",0xFFFFF3D8,0xFF946515);
+        panel.addView(metrics,new LinearLayout.LayoutParams(-1,-2));
+        TextView days=text(daysRecorded+" days with saved records  ·  "+total+" habit records",11,themeInkColor(theme),false);
+        days.setGravity(Gravity.CENTER);days.setPadding(0,dp(10),0,dp(14));panel.addView(days);
+        addSummaryTable(panel,"PERMANENT HABITS",permanent);
+        addSummaryTable(panel,"TEMPORARY TASKS",temporary);
+        new AlertDialog.Builder(this).setTitle("Monthly Summary").setView(scroll).setPositiveButton("Close",null).show();
+    }
+    void addSummaryMetric(LinearLayout parent,String label,String value,int background,int ink){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(4),dp(10),dp(4),dp(10));card.setBackground(shape(background,dp(14)));
+        TextView number=text(value,19,ink,true);number.setGravity(Gravity.CENTER);card.addView(number);
+        TextView caption=text(label,9,ink,true);caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(3),0,0);card.addView(caption);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);params.setMargins(dp(3),0,dp(3),0);parent.addView(card,params);
+    }
+    void addSummaryTable(LinearLayout parent,String heading,java.util.LinkedHashMap<String,int[]> data){
+        TextView title=text(heading,12,themeAccentColor(theme),true);title.setPadding(dp(2),dp(12),0,dp(7));parent.addView(title);
+        LinearLayout table=new LinearLayout(this);table.setOrientation(LinearLayout.VERTICAL);table.setBackground(shape(0xCCFFFFFF,dp(12)));table.setPadding(dp(5),dp(4),dp(5),dp(4));
+        addSummaryTableRow(table,"Habit","Done","Missed","Rate",true);
+        if(data.isEmpty()){
+            TextView empty=text("No saved records",12,themeInkColor(theme),false);empty.setPadding(dp(8),dp(10),dp(8),dp(10));table.addView(empty);
+        }else{
+            for(java.util.Map.Entry<String,int[]> entry:data.entrySet()){
+                String name=entry.getKey().substring(entry.getKey().indexOf('|')+1);int[] counts=entry.getValue();int n=counts[0]+counts[1];
+                addSummaryTableRow(table,name,String.valueOf(counts[0]),String.valueOf(counts[1]),(n==0?0:Math.round(counts[0]*100f/n))+"%",false);
+            }
+        }
+        parent.addView(table);
+    }
+    void addSummaryTableRow(LinearLayout table,String habit,String done,String missed,String rate,boolean header){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+        if(header)row.setBackground(shape(0xFFECEFEA,dp(8)));
+        TextView a=text(habit,header?10:11,themeInkColor(theme),header);TextView b=text(done,11,0xFF267A43,true);
+        TextView c=text(missed,11,0xFFC33E38,true);TextView d=text(rate,11,themeInkColor(theme),true);
+        TextView[] cells={a,b,c,d};float[] weights={2.25f,0.8f,0.9f,0.9f};
+        for(int i=0;i<cells.length;i++){
+            cells[i].setGravity(i==0?Gravity.CENTER_VERTICAL:Gravity.CENTER);cells[i].setPadding(dp(4),dp(9),dp(4),dp(9));
+            row.addView(cells[i],new LinearLayout.LayoutParams(0,-2,weights[i]));
+        }
+        table.addView(row);
+        if(!header){View line=new View(this);line.setBackgroundColor(0x18000000);table.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
     }
     String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
     String intervalLabel(int m){return m<60?m+" minutes":m==60?"1 hour":(m/60)+"h "+(m%60==0?"":m%60+"m");}
