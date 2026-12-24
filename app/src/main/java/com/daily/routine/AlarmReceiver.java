@@ -133,6 +133,9 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             RoutineState.preferences(context).edit()
                 .putBoolean("reminder_pending_unlock", true).apply();
+            // Defer the visible reminder until the user next unlocks the phone.
+            scheduleNextReminder(context);
+            return;
         }
         show(context);
     }
