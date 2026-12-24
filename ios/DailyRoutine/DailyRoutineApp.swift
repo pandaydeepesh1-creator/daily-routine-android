@@ -38,6 +38,8 @@ final class RoutineStore: ObservableObject {
     @Published var activationHour = 8
     @Published var activationMinute = 0
     @Published var interval = 60
+    @Published var deadlineHour = 21
+    @Published var deadlineMinute = 0
     @Published var theme = 0
     @Published var showHistory = false
     @Published var showSettings = false
@@ -50,6 +52,11 @@ final class RoutineStore: ObservableObject {
     var totalCount: Int { habits.count + temporary.filter { $0.date == today }.count }
     var allDone: Bool { totalCount == 0 || completedCount == totalCount }
     var hasStarted: Bool { completedCount > 0 }
+    var deadlineLabel: String {
+        var c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        c.hour = deadlineHour; c.minute = deadlineMinute
+        return (Calendar.current.date(from: c) ?? Date()).formatted(date: .omitted, time: .shortened)
+    }
     var activationLabel: String {
         var c = Calendar.current.dateComponents([.hour, .minute], from: Date())
         c.hour = activationHour; c.minute = activationMinute
@@ -72,6 +79,8 @@ final class RoutineStore: ObservableObject {
         activationHour = defaults.object(forKey:"routine.hour") as? Int ?? 8
         activationMinute = defaults.object(forKey:"routine.minute") as? Int ?? 0
         interval = defaults.object(forKey:"routine.interval") as? Int ?? 60
+        deadlineHour = defaults.object(forKey:"routine.deadlineHour") as? Int ?? 21
+        deadlineMinute = defaults.object(forKey:"routine.deadlineMinute") as? Int ?? 0
         theme = defaults.object(forKey:"routine.theme") as? Int ?? 0
         if habits.isEmpty && defaults.data(forKey:"routine.habits") == nil {
             habits = []
@@ -96,6 +105,8 @@ final class RoutineStore: ObservableObject {
         defaults.set(activationHour,forKey:"routine.hour")
         defaults.set(activationMinute,forKey:"routine.minute")
         defaults.set(interval,forKey:"routine.interval")
+        defaults.set(deadlineHour,forKey:"routine.deadlineHour")
+        defaults.set(deadlineMinute,forKey:"routine.deadlineMinute")
         defaults.set(theme,forKey:"routine.theme")
     }
     func rollDayIfNeeded() {
@@ -108,7 +119,10 @@ final class RoutineStore: ObservableObject {
             history.removeAll { $0.date == previous }; history.insert(record,at:0)
         }
         habits.indices.forEach { habits[$0].done = false }
-        temporary.removeAll { $0.date != today && $0.done }
+        temporary.removeAll { task in
+            guard let d = task.date, d < today else { return false }
+            return task.done || task.needsDecision
+        }
         temporary.indices.forEach { if let d = temporary[$0].date, d < today { temporary[$0].needsDecision = true } }
         defaults.set(today,forKey:dayKey)
         persist()
@@ -118,6 +132,14 @@ final class RoutineStore: ObservableObject {
         if let i = temporary.firstIndex(where:{$0.id == task.id}) { temporary[i].done.toggle() }
         persist()
         if allDone { cancelReminder() }
+    }
+    func move(_ task: RoutineTask, by offset: Int) {
+        if let i = habits.firstIndex(where: { $0.id == task.id }) {
+            let j = i + offset; guard habits.indices.contains(j) else { return }; habits.swapAt(i, j)
+        } else if let i = temporary.firstIndex(where: { $0.id == task.id }) {
+            let j = i + offset; guard temporary.indices.contains(j) else { return }; temporary.swapAt(i, j)
+        }
+        persist()
     }
     func addHabit(_ title:String) { let t=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !t.isEmpty else{return}; habits.append(RoutineTask(title:t)); persist() }
     func addTemporary(_ title:String, date:Date = Date()) {
@@ -139,6 +161,28 @@ final class RoutineStore: ObservableObject {
     func setActivation(_ date:Date) {
         let c=Calendar.current.dateComponents([.hour,.minute],from:date)
         activationHour=c.hour ?? 8; activationMinute=c.minute ?? 0; persist()
+    }
+    func setDeadline(_ date: Date) {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        deadlineHour = c.hour ?? 21; deadlineMinute = c.minute ?? 0; persist()
+        scheduleDeadlineNotification()
+    }
+    func processDeadlineIfNeeded() {
+        var c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        c.hour = deadlineHour; c.minute = deadlineMinute
+        guard let cutoff = Calendar.current.date(from: c), Date() >= cutoff else { return }
+        guard defaults.string(forKey: "routine.deadlineProcessed") != today else { return }
+        let record = HabitDay(date: today, completed: habits.filter(\.done).map(\.title), missed: habits.filter { !$0.done }.map(\.title))
+        history.removeAll { $0.date == today }; history.insert(record, at: 0)
+        temporary.indices.forEach { if temporary[$0].date == today && !temporary[$0].done { temporary[$0].needsDecision = true } }
+        defaults.set(today, forKey: "routine.deadlineProcessed")
+        cancelReminder(); persist()
+    }
+    private func scheduleDeadlineNotification() {
+        var c = DateComponents(); c.hour = deadlineHour; c.minute = deadlineMinute
+        let content = makeChecklistNotification(title: "Daily cutoff reached", body: "Your reminders have stopped. Open Daily Routine to review unfinished temporary tasks.")
+        let trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: true)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "routine.deadline", content: content, trigger: trigger))
     }
     private func configureNotificationActions() {
         let openChecklist = UNNotificationAction(
@@ -168,20 +212,33 @@ final class RoutineStore: ObservableObject {
 
     func requestReminder(after minutes:Int? = nil) {
         let delay=minutes ?? interval
-        let center=UNUserNotificationCenter.current()
-        let content=makeChecklistNotification(
-            title:"A gentle reminder",
-            body:"Your Daily Routine checklist is waiting. Tap to open it."
-        )
-        center.requestAuthorization(options:[.alert,.sound,.badge,.timeSensitive]) { granted,_ in
-            guard granted else{return}
-            let trigger=UNTimeIntervalNotificationTrigger(timeInterval:TimeInterval(max(60,delay*60)),repeats:true)
-            let request=UNNotificationRequest(identifier:"routine.next",content:content,trigger:trigger)
-            center.add(request)
+        let center = UNUserNotificationCenter.current()
+        let content = makeChecklistNotification(title: "A gentle reminder", body: "Your Daily Routine checklist is waiting. Tap to open it.")
+        center.requestAuthorization(options: [.alert, .sound, .badge, .timeSensitive]) { granted, _ in
+            guard granted else { return }
+            center.getPendingNotificationRequests { pending in
+                let old = pending.map(\.identifier).filter { $0.hasPrefix("routine.reminder.") }
+                center.removePendingNotificationRequests(withIdentifiers: old)
+                let now = Date()
+                var dc = Calendar.current.dateComponents([.year, .month, .day], from: now)
+                dc.hour = self.deadlineHour; dc.minute = self.deadlineMinute
+                guard let cutoff = Calendar.current.date(from: dc), cutoff > now else { return }
+                let minutes = max(1, delay)
+                var next = now.addingTimeInterval(TimeInterval(minutes * 60))
+                var index = 0
+                while next <= cutoff && index < 60 {
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, next.timeIntervalSince(now)), repeats: false)
+                    center.add(UNNotificationRequest(identifier: "routine.reminder.\(index)", content: content, trigger: trigger))
+                    index += 1; next = next.addingTimeInterval(TimeInterval(minutes * 60))
+                }
+            }
         }
     }
     func cancelReminder() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:["routine.next"])
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            let ids = pending.map(\.identifier).filter { $0.hasPrefix("routine.reminder.") }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        }
     }
     func requestMorningNotification() {
         var components=DateComponents()
@@ -192,10 +249,11 @@ final class RoutineStore: ObservableObject {
             body:"Your Daily Routine checklist is ready. Tap to open it."
         )
         let center=UNUserNotificationCenter.current()
-        center.requestAuthorization(options:[.alert,.sound,.timeSensitive]) { granted,_ in
-            guard granted else{return}
-            let trigger=UNCalendarNotificationTrigger(dateMatching:components,repeats:true)
-            center.add(UNNotificationRequest(identifier:"routine.morning",content:content,trigger:trigger))
+        center.requestAuthorization(options: [.alert, .sound, .timeSensitive]) { granted, _ in
+            guard granted else { return }
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+            center.add(UNNotificationRequest(identifier: "routine.morning", content: content, trigger: trigger))
+            self.scheduleDeadlineNotification()
         }
     }
 }
@@ -211,6 +269,7 @@ struct ContentView: View {
     @State private var showOldTask: RoutineTask?
     @State private var showSnooze = false
     @State private var activationDate = Calendar.current.date(from:DateComponents(hour:8,minute:0)) ?? Date()
+    @State private var deadlineDate = Calendar.current.date(from:DateComponents(hour:21,minute:0)) ?? Date()
     private var ink: Color { store.palette[1] }
     private var accent: Color { store.palette[2] }
 
@@ -224,7 +283,7 @@ struct ContentView: View {
                     Text("A calmer start,\none habit at a time.")
                         .font(.system(size:27,weight:.regular,design:.serif)).multilineTextAlignment(.center).foregroundStyle(ink)
                     HStack(spacing:10) {
-                        Button { activationDate=Calendar.current.date(from:DateComponents(hour:store.activationHour,minute:store.activationMinute)) ?? Date(); store.showSettings=true } label: {
+                        Button { activationDate=Calendar.current.date(from:DateComponents(hour:store.activationHour,minute:store.activationMinute)) ?? Date(); deadlineDate=Calendar.current.date(from:DateComponents(hour:store.deadlineHour,minute:store.deadlineMinute)) ?? Date(); store.showSettings=true } label: {
                             Label("Morning · \(store.activationLabel)",systemImage:"sunrise").font(.system(size:12,weight:.semibold))
                                 .frame(maxWidth:.infinity).padding(12).background(.white.opacity(0.75),in:Capsule())
                         }
@@ -234,6 +293,7 @@ struct ContentView: View {
                         }
                     }.foregroundStyle(ink)
                     Button { store.showHistory=true } label: { Label("View habit history",systemImage:"book.closed").font(.system(size:12,weight:.semibold)).foregroundStyle(accent) }
+                Text("Reminders until \(store.deadlineLabel)").font(.system(size:11,weight:.semibold)).foregroundStyle(accent)
                 }.padding(.top,8)
 
                 ScrollView {
@@ -308,7 +368,9 @@ struct ContentView: View {
         .sheet(isPresented:$store.showSettings) {
             NavigationStack { Form {
                 DatePicker("Morning activation",selection:$activationDate,displayedComponents:.hourAndMinute)
-                Button("Save time") { store.setActivation(activationDate); store.requestMorningNotification(); store.showSettings=false }
+                DatePicker("Stop reminders at",selection:$deadlineDate,displayedComponents:.hourAndMinute)
+                Text("Choose any time up to midnight. Reminders stop at this time each day.").font(.footnote).foregroundStyle(.secondary)
+                Button("Save settings") { store.setActivation(activationDate); store.setDeadline(deadlineDate); store.requestMorningNotification(); store.showSettings=false }
             }.navigationTitle("Settings").toolbar { ToolbarItem(placement:.topBarTrailing){Button("Done"){store.showSettings=false}} } }
                 .presentationDetents([.medium])
         }
@@ -323,7 +385,10 @@ struct ContentView: View {
                 }
             }.navigationTitle("Habit history").toolbar { ToolbarItem(placement:.topBarTrailing){Button("Done"){store.showHistory=false}} } }
         }
-        .onAppear { store.rollDayIfNeeded(); store.requestMorningNotification() }
+        .onAppear {
+            store.rollDayIfNeeded(); store.processDeadlineIfNeeded(); store.requestMorningNotification()
+            if let old = store.temporary.first(where: { $0.needsDecision }) { showOldTask = old }
+        }
     }
 
     @ViewBuilder private func taskRow(_ task:RoutineTask)->some View {
@@ -336,6 +401,8 @@ struct ContentView: View {
                 .strikethrough(task.done, color:ink.opacity(0.5))
             Spacer(minLength:2)
             Menu {
+                Button("Move up",systemImage:"arrow.up") { store.move(task, by: -1) }
+                Button("Move down",systemImage:"arrow.down") { store.move(task, by: 1) }
                 Button("Edit",systemImage:"pencil") { editingTask=task; editText=task.title }
                 Button("Delete",systemImage:"trash",role:.destructive) { store.delete(task) }
             } label: { Image(systemName:"ellipsis").foregroundStyle(ink.opacity(0.6)).padding(8) }
