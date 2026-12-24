@@ -116,17 +116,76 @@ public class MainActivity extends Activity {
     }
     Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(0xFFFFFFFF);b.setBackground(shape(0x33FFFFFF,30));return b;}
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
+    int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
     void refresh(){
-        list.removeAllViews();JSONArray a=tasks();int done=completed();progress.setText(done+" / "+a.length()+" complete");
+        list.removeAllViews();
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setVisibility(View.VISIBLE);
+        list.setBackgroundColor(Color.TRANSPARENT);
+        JSONArray a=tasks();
+        int done=completed();
+        progress.setText(done+" / "+a.length()+" complete");
+
         for(int i=0;i<a.length();i++){
-            JSONObject task=a.optJSONObject(i);final int index=i;boolean checked=task.optBoolean("done",false);
-            LinearLayout item=new LinearLayout(this);item.setOrientation(0);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(5,10,5,10);item.setBackgroundColor(Color.TRANSPARENT);item.setVisibility(View.VISIBLE);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=13;list.addView(item,ip);
-            TextView check=text(checked?"✓":"",25,0xFFFFFFFF,true);check.setGravity(Gravity.CENTER);check.setBackground(circle(checked?0xFF739B83:0x00FFFFFF,checked?0xFF739B83:0xFF82998D));item.addView(check,new LinearLayout.LayoutParams(42,42));
-            TextView taskText=text(task.optString("text"),18,checked?0xFF829188:0xFF263B32,!checked);taskText.setVisibility(View.VISIBLE);taskText.setGravity(Gravity.CENTER_VERTICAL);taskText.setPadding(15,0,4,0);
-            String emoji=task.optString("emoji",emojiFor(task.optString("text")));TextView taskEmoji=text(emoji,20,0xFF263B32,false);
-            LinearLayout words=new LinearLayout(this);words.setGravity(Gravity.CENTER_VERTICAL);words.addView(taskText,new LinearLayout.LayoutParams(0,-2,1));words.addView(taskEmoji);item.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-            TextView more=text("⋯",22,0xFF71877A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(36,42));more.setOnClickListener(v->taskMenu(index));
-            item.setOnClickListener(v->{try{JSONArray fresh=tasks();JSONObject t=fresh.getJSONObject(index);boolean now=!t.optBoolean("done",false);t.put("done",now);if(!t.has("emoji"))t.put("emoji",emojiFor(t.optString("text")));saveTasks(fresh);}catch(Exception ignored){}refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();});
+            JSONObject task=a.optJSONObject(i);
+            if(task==null) continue;
+            final int index=i;
+            final String taskName=task.optString("text","Untitled task");
+            final boolean checked=task.optBoolean("done",false);
+
+            LinearLayout item=new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(6),dp(6),dp(6),dp(6));
+            item.setMinimumHeight(dp(68));
+            item.setBackgroundColor(Color.TRANSPARENT);
+            item.setVisibility(View.VISIBLE);
+            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(72));
+            rowParams.bottomMargin=dp(5);
+            list.addView(item,rowParams);
+
+            TextView check=text(checked?"✓":"",22,Color.WHITE,true);
+            check.setGravity(Gravity.CENTER);
+            check.setBackground(circle(checked?0xFF739B83:Color.TRANSPARENT,0xFF82998D));
+            item.addView(check,new LinearLayout.LayoutParams(dp(42),dp(42)));
+
+            TextView taskText=text(taskName,18,checked?0xFF829188:0xFF263B32,!checked);
+            taskText.setGravity(Gravity.CENTER_VERTICAL);
+            taskText.setMaxLines(2);
+            taskText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            taskText.setPadding(dp(14),0,dp(4),0);
+            LinearLayout.LayoutParams textParams=new LinearLayout.LayoutParams(
+                0,LinearLayout.LayoutParams.MATCH_PARENT,1f);
+            item.addView(taskText,textParams);
+
+            String emoji=task.optString("emoji",emojiFor(taskName));
+            TextView taskEmoji=text(emoji,20,0xFF263B32,false);
+            taskEmoji.setGravity(Gravity.CENTER);
+            item.addView(taskEmoji,new LinearLayout.LayoutParams(dp(34),dp(42)));
+
+            TextView more=text("⋯",22,0xFF71877A,true);
+            more.setGravity(Gravity.CENTER);
+            item.addView(more,new LinearLayout.LayoutParams(dp(36),dp(42)));
+            more.setOnClickListener(v->taskMenu(index));
+
+            item.setOnClickListener(v->{
+                try{
+                    JSONArray fresh=tasks();
+                    JSONObject t=fresh.getJSONObject(index);
+                    boolean now=!t.optBoolean("done",false);
+                    t.put("done",now);
+                    if(!t.has("emoji")) t.put("emoji",emojiFor(t.optString("text")));
+                    saveTasks(fresh);
+                }catch(Exception ignored){}
+                refresh();
+                if(allDone()){
+                    cancelAlarm();
+                    AlarmReceiver.nextMorning(this);
+                }else{
+                    scheduleNext();
+                }
+            });
         }
         status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"I'll gently remind you in "+intervalLabel(interval())+".");
     }
