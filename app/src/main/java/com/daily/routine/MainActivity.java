@@ -67,6 +67,11 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("app_foreground",true).apply();
         ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
         requestExactAlarmAccessIfNeeded();
+        requestFullScreenIntentAccessIfNeeded();
+        if(getIntent()!=null && getIntent().getBooleanExtra("show_reminder_overlay",false)){
+            getIntent().removeExtra("show_reminder_overlay");
+            RoutineOverlayService.launch(this);
+        }
         refresh();
         reminderUiHandler.removeCallbacks(reminderUiTick);
         reminderUiHandler.post(reminderUiTick);
@@ -77,6 +82,25 @@ public class MainActivity extends Activity {
             RoutineOverlayService.launch(this);
             prefs.edit().putString("unlock_notice_day",RoutineState.todayKey()).apply();
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    void requestFullScreenIntentAccessIfNeeded(){
+        if(Build.VERSION.SDK_INT<34)return;
+        NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(manager==null || manager.canUseFullScreenIntent())return;
+        if(prefs.getBoolean("full_screen_intent_prompted",false))return;
+        prefs.edit().putBoolean("full_screen_intent_prompted",true).apply();
+        new AlertDialog.Builder(this).setTitle("Allow full-screen reminders")
+            .setMessage("To show your checklist when you are using another app, Android needs permission for Daily Routine to open its reminder screen. Please allow it on the next screen.")
+            .setNegativeButton("Later",null)
+            .setPositiveButton("Allow",(d,w)->{
+                try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
+            }).show();
     }
 
     @Override protected void onPause(){
