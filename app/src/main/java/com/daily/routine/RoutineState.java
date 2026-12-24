@@ -22,7 +22,7 @@ public final class RoutineState {
     }
 
     public static int deadlineHour(Context c) {
-        return Math.max(0, Math.min(23, preferences(c).getInt("deadline_hour", 21)));
+        return Math.max(0, Math.min(23, preferences(c).getInt("deadline_hour", 22)));
     }
 
     public static int deadlineMinute(Context c) {
@@ -123,8 +123,10 @@ public final class RoutineState {
         }
 
         if (!previous.isEmpty() && !previous.equals(today)) {
-            // Decide what to do with old temporary tasks before finishDay()
-            // marks any remaining unfinished tasks as awaiting a decision.
+            // Finalize yesterday first so temporary tasks receive a permanent
+            // completed/missed history entry before unresolved ones are removed.
+            finishDay(c, previous);
+
             JSONArray temp = temporaryTasks(c);
             JSONArray kept = new JSONArray();
             for (int i = 0; i < temp.length(); i++) {
@@ -132,16 +134,14 @@ public final class RoutineState {
                 if (t == null) continue;
                 String date = t.optString("date", "");
                 if (!date.isEmpty() && date.compareTo(today) < 0) {
-                    if (t.optBoolean("done", false) || t.optBoolean("needs_decision", false)) {
-                        continue; // completed, or left unresolved for a full cycle
-                    }
+                    // Completed one-time tasks and tasks left undecided at the
+                    // previous cutoff are removed from the active task list.
+                    if (t.optBoolean("done", false) || t.optBoolean("needs_decision", false)) continue;
                     try { t.put("needs_decision", true); } catch (Exception ignored) {}
                 }
                 kept.put(t);
             }
             saveTemporaryTasks(c, kept);
-
-            finishDay(c, previous);
 
             JSONArray habits = tasks(c);
             for (int i = 0; i < habits.length(); i++) {
@@ -182,7 +182,20 @@ public final class RoutineState {
                 JSONObject item = new JSONObject();
                 item.put("id", h.optString("id", UUID.randomUUID().toString()));
                 item.put("text", h.optString("text", "Habit"));
+                item.put("kind", "permanent");
                 item.put("status", h.optBoolean("done", false) ? "completed" : "missed");
+                entries.put(item);
+            }
+
+            JSONArray temporary = temporaryTasks(c);
+            for (int i = 0; i < temporary.length(); i++) {
+                JSONObject task = temporary.optJSONObject(i);
+                if (task == null || !day.equals(task.optString("date", ""))) continue;
+                JSONObject item = new JSONObject();
+                item.put("id", task.optString("id", UUID.randomUUID().toString()));
+                item.put("text", task.optString("text", "Temporary task"));
+                item.put("kind", "temporary");
+                item.put("status", task.optBoolean("done", false) ? "completed" : "missed");
                 entries.put(item);
             }
             record.put("habits", entries);
