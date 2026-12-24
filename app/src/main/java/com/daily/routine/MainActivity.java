@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if(prefs==null) return;
         ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
+        requestExactAlarmAccessIfNeeded();
         refresh();
         promptPendingTemporaryTasks();
         if(!afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
@@ -86,6 +87,20 @@ public class MainActivity extends Activity {
     boolean activationReached(){Calendar c=Calendar.getInstance();return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE)>=activationHour()*60+activationMinute();}
     String activationLabel(){return String.format(Locale.getDefault(),"%02d:%02d %s",((activationHour()+11)%12)+1,activationMinute(),activationHour()<12?"AM":"PM");}
     void chooseActivationTime(){Calendar c=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{prefs.edit().putInt("activation_hour",hour).putInt("activation_minute",minute).apply();cancelAlarm();if(activationReached()&&!allDone())scheduleNext();else AlarmReceiver.nextMorning(this);buildUi();},activationHour(),activationMinute(),false).show();}
+    void requestExactAlarmAccessIfNeeded(){
+        if(Build.VERSION.SDK_INT<31||!Settings.canDrawOverlays(this))return;
+        AlarmManager manager=(AlarmManager)getSystemService(ALARM_SERVICE);
+        if(manager==null)return;
+        if(manager.canScheduleExactAlarms()){AlarmReceiver.scheduleDayEnd(this);AlarmReceiver.resumeReminder(this);return;}
+        if(prefs.getBoolean("exact_alarm_prompted",false))return;
+        prefs.edit().putBoolean("exact_alarm_prompted",true).apply();
+        new AlertDialog.Builder(this).setTitle("Allow on-time reminders")
+            .setMessage("Android needs one extra permission to deliver reminders at their scheduled time, even when Daily Routine is closed. Without it, Android may delay reminders.")
+            .setNegativeButton("Later",null)
+            .setPositiveButton("Allow",(d,w)->{
+                try{startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}
+            }).show();
+    }
     String deadlineLabel(){
         Calendar c=Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY,RoutineState.deadlineHour(this));
@@ -424,7 +439,7 @@ public class MainActivity extends Activity {
     void showHabitHistory(){
         JSONArray h;try{h=new JSONArray(prefs.getString("habit_history","[]"));}catch(Exception e){h=new JSONArray();}
         StringBuilder out=new StringBuilder();for(int i=h.length()-1;i>=0;i--){JSONObject day=h.optJSONObject(i);if(day==null)continue;String date=day.optString("date");out.append(date).append("\n");JSONArray entries=day.optJSONArray("habits");if(entries!=null)for(int j=0;j<entries.length();j++){JSONObject item=entries.optJSONObject(j);if(item!=null)out.append(item.optString("status").equals("completed")?"✓ ":"× ").append(item.optString("text")).append("\n");}out.append("\n");}
-        if(out.length()==0)out.append("Your habit history will appear here after 9:00 PM each day.");
+        if(out.length()==0)out.append("Your habit history will appear here after your selected daily cutoff.");
         new AlertDialog.Builder(this).setTitle("Habit history").setMessage(out.toString()).setPositiveButton("Close",null).show();
     }
     String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
