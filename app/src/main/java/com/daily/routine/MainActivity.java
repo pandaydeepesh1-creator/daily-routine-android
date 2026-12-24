@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
                     startActivity(permission);
                 }).show();
         }
-        if(RoutineState.afterNine()||allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
+        if(afterNine()||allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
     }
 
     @Override protected void onResume(){
@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
         refresh();
         promptPendingTemporaryTasks();
-        if(!RoutineState.afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
+        if(!afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
             && activationReached() && !allDone()
             && !RoutineState.todayKey().equals(prefs.getString("unlock_notice_day",""))){
             RoutineOverlayService.launch(this);
@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
     }
     void refresh(){
         list.removeAllViews();list.setOrientation(LinearLayout.VERTICAL);list.setVisibility(View.VISIBLE);
-        JSONArray habits=tasks();int done=completed();progress.setText(done+" / "+habits.length()+" complete");
+        JSONArray habits=tasks();int done=completedActivities();int total=habits.length();JSONArray todayTemp=temporaryTasks();for(int x=0;x<todayTemp.length();x++){JSONObject item=todayTemp.optJSONObject(x);if(item!=null&&today().equals(item.optString("date","")))total++;}progress.setText(done+" / "+total+" complete");
         addSectionTitle("PERMANENT TASKS","Repeat every day");
         for(int i=0;i<habits.length();i++){JSONObject h=habits.optJSONObject(i);if(h!=null)addTaskRow(h,i,false);}
         addAddRow("Add permanent task",()->editTask(-1));
@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
             if(today.equals(date)||t.optBoolean("needs_decision",false))addTaskRow(t,i,true);
         }
         addAddRow("Add temporary task",()->addTemporaryTask());
-        status.setText(habits.length()==0?"Add your first permanent habit to build your checklist.":(allDone()?"✓  All permanent habits completed for today.":"Next reminder: "+intervalLabel(interval())+"."));
+        status.setText(total==0?"Add your first task to build your checklist.":(allDone()?"✓  All tasks completed for today.":"Next reminder: "+intervalLabel(interval())+"."));
         View reminderView=root.getChildAt(root.getChildCount()-1);
         if(reminderView instanceof LinearLayout){
             LinearLayout panel=(LinearLayout)reminderView;
@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
         TextView label=text(name,15,checked?0xFF718078:themeInkColor(theme),!checked);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         if(temporary){String date=task.optString("date","");TextView when=text(task.optBoolean("needs_decision",false)?"Needs decision":(date.equals(today())?"Today":date),10,themeAccentColor(theme),true);when.setPadding(dp(5),0,0,0);row.addView(when);}
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);list.addView(row,rp);
-        row.setOnClickListener(v->{if(temporary){JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}else{
+        row.setOnClickListener(v->{if(temporary){if(afterNine())return;JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}else{
             if(afterNine())return;JSONArray a=tasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTasks(a);
             refresh();if(allDone())cancelAlarm();
         }});
