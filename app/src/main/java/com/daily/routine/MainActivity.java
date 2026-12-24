@@ -25,6 +25,13 @@ public class MainActivity extends Activity {
     int[][] palettes={{0xFF102A43,0xFF2C5364,0xFFF3F7FB},{0xFF42275A,0xFF734B6D,0xFFFFF7FB},{0xFF134E5E,0xFF71B280,0xFFF3FBF6},{0xFF614385,0xFF516395,0xFFF7F5FF}};
     String[] themeNames={"Botanical","Sky","Lavender","Forest"};
     boolean pendingPromptShown=false;
+    boolean deadlineReceiverRegistered=false;
+    private final BroadcastReceiver deadlineReviewReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            pendingPromptShown=false;
+            promptPendingTemporaryTasks();
+        }
+    };
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -48,6 +55,13 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(prefs==null) return;
+        if(!deadlineReceiverRegistered){
+            IntentFilter filter=new IntentFilter("com.daily.routine.TEMPORARY_REVIEW");
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(deadlineReviewReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(deadlineReviewReceiver,filter);
+            deadlineReceiverRegistered=true;
+        }
+        prefs.edit().putBoolean("app_foreground",true).apply();
         ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
         requestExactAlarmAccessIfNeeded();
         refresh();
@@ -58,6 +72,12 @@ public class MainActivity extends Activity {
             RoutineOverlayService.launch(this);
             prefs.edit().putString("unlock_notice_day",RoutineState.todayKey()).apply();
         }
+    }
+
+    @Override protected void onPause(){
+        if(prefs!=null)prefs.edit().putBoolean("app_foreground",false).apply();
+        if(deadlineReceiverRegistered){try{unregisterReceiver(deadlineReviewReceiver);}catch(Exception ignored){}deadlineReceiverRegistered=false;}
+        super.onPause();
     }
 
     void ensureToday(){ RoutineState.ensureToday(this); }
