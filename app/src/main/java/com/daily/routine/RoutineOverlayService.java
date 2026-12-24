@@ -114,7 +114,9 @@ public class RoutineOverlayService extends Service {
         Button remind=new Button(this);
         remind.setAllCaps(false);remind.setTextColor(Color.WHITE);remind.setTextSize(16);
         remind.setBackground(shape(accent(),dp(18)));
-        remind.setText(doneCount()==tasks().length()?"All tasks completed · Close":"Remind me after");
+        int minutes=RoutineState.intervalMinutes(this);
+        String intervalText=minutes<60?minutes+" minutes":minutes==60?"1 hour":(minutes/60)+" hour"+(minutes/60==1?"":"s")+(minutes%60==0?"":" "+(minutes%60)+" minutes");
+        remind.setText(doneCount()==tasks().length()?"All tasks completed · Close":"Remind me after "+intervalText);
         remind.setEnabled(doneCount()>0);remind.setAlpha(doneCount()>0?1f:.5f);
         remind.setOnClickListener(v->{
             if(doneCount()==0)return;
