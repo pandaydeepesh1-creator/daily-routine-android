@@ -167,8 +167,15 @@ final class RoutineStore: ObservableObject {
     }
     func setDeadline(_ date: Date) {
         let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        deadlineHour = c.hour ?? 21; deadlineMinute = c.minute ?? 0; persist()
-        scheduleDeadlineNotification()
+        deadlineHour = c.hour ?? 21; deadlineMinute = c.minute ?? 0
+        var cutoffParts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        cutoffParts.hour = deadlineHour; cutoffParts.minute = deadlineMinute
+        if deadlineHour == 0 && deadlineMinute == 0 { cutoffParts.day = (cutoffParts.day ?? 1) + 1 }
+        if let cutoff = Calendar.current.date(from: cutoffParts), cutoff > Date() {
+            defaults.removeObject(forKey: "routine.deadlineProcessed")
+            history.removeAll { $0.date == today }
+        } else { processDeadlineIfNeeded() }
+        persist(); scheduleDeadlineNotification()
     }
     func processDeadlineIfNeeded() {
         var c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
@@ -391,6 +398,12 @@ struct ContentView: View {
                     }
                 }
             }.navigationTitle("Habit history").toolbar { ToolbarItem(placement:.topBarTrailing){Button("Done"){store.showHistory=false}} } }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                store.processDeadlineIfNeeded()
+            }
         }
         .onAppear {
             store.rollDayIfNeeded(); store.processDeadlineIfNeeded(); store.requestMorningNotification()
