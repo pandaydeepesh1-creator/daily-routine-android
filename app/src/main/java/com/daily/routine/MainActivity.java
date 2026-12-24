@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
             prefs.edit().putString("tasks",a.toString()).apply();
         }
     }
-    void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("done",done);a.put(o);}catch(Exception ignored){}}
+    void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
     JSONArray tasks(){try{return new JSONArray(prefs.getString("tasks","[]"));}catch(Exception e){return new JSONArray();}}
     void saveTasks(JSONArray a){prefs.edit().putString("tasks",a.toString()).apply();}
     boolean allDone(){JSONArray a=tasks();if(a.length()==0)return true;for(int i=0;i<a.length();i++)if(!a.optJSONObject(i).optBoolean("done",false))return false;return true;}
@@ -70,75 +70,82 @@ public class MainActivity extends Activity {
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
         theme=prefs.getInt("theme",0);
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,18,24,22);
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(22,18,22,22);
         root.setBackground(new ThemeBackground(theme));
-        root.setOnApplyWindowInsetsListener((v,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();v.setPadding(24,18+top,24,22+bottom);return insets;});
-
-        LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setPadding(4,14,4,22);
-        TextView eyebrow=text("A FRESH START  •  "+new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()),10,0xFF668174,true);header.addView(eyebrow);
-        TextView title=text("Create your\ndaily habits.",34,0xFF263B32,true);title.setLineSpacing(0,1.0f);title.setPadding(0,12,0,8);header.addView(title);
-        TextView subtitle=text("Small promises. Beautifully kept.",15,0xFF64776D,false);header.addView(subtitle);
-        LinearLayout themeRow=new LinearLayout(this);themeRow.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);themeRow.setPadding(0,15,0,0);
-        Button themeBtn=smallButton("✦  Change theme");themeBtn.setTextColor(0xFF48695B);themeBtn.setBackground(shape(0x55FFFFFF,30));themeBtn.setOnClickListener(v->chooseTheme());themeRow.addView(themeBtn);header.addView(themeRow);
-        root.addView(header);
-
-        LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,6,2,8);
+        root.setOnApplyWindowInsetsListener((v,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();v.setPadding(22,18+top,22,22+bottom);return insets;});
+        LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setGravity(Gravity.CENTER_HORIZONTAL);header.setPadding(4,18,4,18);
+        TextView eyebrow=text("A LITTLE SPACE FOR YOURSELF  •  "+new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()),10,0xFF668174,true);eyebrow.setGravity(Gravity.CENTER);header.addView(eyebrow);
+        TextView title=text("Create your daily\nhabits & goals.",31,0xFF263B32,false);title.setGravity(Gravity.CENTER);title.setLineSpacing(3,1.0f);title.setPadding(0,18,0,8);header.addView(title);
+        TextView subtitle=text("Small promises. Beautifully kept.",15,0xFF64776D,false);subtitle.setGravity(Gravity.CENTER);header.addView(subtitle);
+        Button themeBtn=smallButton("✦   "+new String[]{"Botanical","Sky","Lavender","Forest"}[Math.max(0,Math.min(3,theme))]+" theme  ·  Change");themeBtn.setTextColor(0xFF48695B);themeBtn.setBackground(shape(0x44FFFFFF,28));themeBtn.setOnClickListener(v->chooseTheme());
+        LinearLayout.LayoutParams thp=new LinearLayout.LayoutParams(-2,42);thp.topMargin=15;header.addView(themeBtn,thp);root.addView(header);
+        LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,10,2,8);
         LinearLayout sectionHead=new LinearLayout(this);sectionHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=text("YOUR CHECKLIST",11,0xFF708278,true);sectionHead.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        progress=text("0 / 3 complete",12,0xFF5F7C6D,true);sectionHead.addView(progress);section.addView(sectionHead);
-        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF6F9C83));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFDCE5DC));bar.setTag("progress");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,6);bp.topMargin=12;bp.bottomMargin=14;section.addView(bar,bp);
+        TextView label=text("YOUR DAILY PROMISES",11,0xFF708278,true);sectionHead.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        progress=text("0 / 3",12,0xFF5F7C6D,true);sectionHead.addView(progress);section.addView(sectionHead);
+        View line=new View(this);line.setBackground(shape(0x557A9A86,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,3);lp.topMargin=10;lp.bottomMargin=18;section.addView(line);
         list=new LinearLayout(this);list.setOrientation(1);section.addView(list);
-        Button add=actionButton("＋   Add a habit",0x55FFFFFF,0xFF547665);add.setTextSize(15);add.setElevation(0);add.setOnClickListener(v->editTask(-1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,50);ap.topMargin=6;section.addView(add,ap);
-        root.addView(section);
-
-        LinearLayout reminder=new LinearLayout(this);reminder.setOrientation(1);reminder.setPadding(0,20,0,0);
-        TextView remind=text("GENTLE REMINDERS",11,0xFF668174,true);reminder.addView(remind);
-        TextView hint=text("Check back after",13,0xFF64776D,false);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=5;reminder.addView(hint,hp);
-        intervalSpinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,intervalNames);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);intervalSpinner.setAdapter(adapter);
-        int selected=0;for(int i=0;i<intervals.length;i++)if(intervals[i]==interval())selected=i;intervalSpinner.setSelection(selected);
-        intervalSpinner.setBackground(shape(0xCCFFFFFF,18));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,48);sp.topMargin=8;reminder.addView(intervalSpinner,sp);
-        intervalSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){boolean first=true;public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(first){first=false;return;}if(intervals[pos]==-1){customInterval();return;}prefs.edit().putInt("interval_minutes",intervals[pos]).apply();if(!allDone())scheduleNext();refresh();}});
-        Button snooze=actionButton("Remind me later",0xFF547665,0xFFFFFFFF);snooze.setTextSize(15);snooze.setOnClickListener(v->{if(!allDone()){scheduleNext();finish();}});LinearLayout.LayoutParams sb=new LinearLayout.LayoutParams(-1,50);sb.topMargin=10;reminder.addView(snooze,sb);
+        LinearLayout addRow=new LinearLayout(this);addRow.setGravity(Gravity.CENTER_VERTICAL);addRow.setPadding(8,8,8,8);
+        TextView plus=text("+",27,0xFF547665,false);plus.setGravity(Gravity.CENTER);plus.setBackground(shape(0xCCFFFFFF,100));addRow.addView(plus,new LinearLayout.LayoutParams(48,48));
+        TextView addLabel=text("Add a habit",15,0xFF547665,true);LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);alp.leftMargin=13;addRow.addView(addLabel,alp);
+        addRow.setOnClickListener(v->editTask(-1));addRow.setFocusable(true);LinearLayout.LayoutParams arp=new LinearLayout.LayoutParams(-1,-2);arp.topMargin=7;section.addView(addRow,arp);root.addView(section);
+        LinearLayout reminder=new LinearLayout(this);reminder.setOrientation(1);reminder.setPadding(2,22,2,0);
+        TextView remind=text("A GENTLE NUDGE",11,0xFF668174,true);reminder.addView(remind);
+        TextView hint=text("When should I remind you again?",14,0xFF64776D,false);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=7;hp.bottomMargin=12;reminder.addView(hint,hp);
+        HorizontalScrollView choicesScroll=new HorizontalScrollView(this);choicesScroll.setHorizontalScrollBarEnabled(false);LinearLayout choices=new LinearLayout(this);choices.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels={"25 min","45 min","1 hour","90 min","2 hours"};int[] values={25,45,60,90,120};
+        for(int i=0;i<labels.length;i++){final int value=values[i];Button choice=actionButton(labels[i],interval()==value?0xFF547665:0x66FFFFFF,interval()==value?0xFFFFFFFF:0xFF49695A);choice.setTextSize(12);choice.setMinWidth(0);choice.setPadding(13,0,13,0);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,42);cp.rightMargin=7;choices.addView(choice,cp);choice.setOnClickListener(v->{prefs.edit().putInt("interval_minutes",value).apply();if(!allDone())scheduleNext();buildUi();});}
+        choicesScroll.addView(choices);reminder.addView(choicesScroll);
+        Button custom=smallButton("＋  Custom time");custom.setTextColor(0xFF547665);custom.setBackground(shape(0x55FFFFFF,24));LinearLayout.LayoutParams cup=new LinearLayout.LayoutParams(-2,40);cup.topMargin=10;reminder.addView(custom,cup);custom.setOnClickListener(v->customInterval());
+        Button snooze=actionButton("Remind me later  →",0xFF547665,0xFFFFFFFF);snooze.setTextSize(14);snooze.setOnClickListener(v->{if(!allDone()){scheduleNext();finish();}});LinearLayout.LayoutParams sb=new LinearLayout.LayoutParams(-1,48);sb.topMargin=14;reminder.addView(snooze,sb);
         status=text("",12,0xFF60786A,false);status.setGravity(Gravity.CENTER);status.setPadding(0,10,0,0);reminder.addView(status);
         LinearLayout tools=new LinearLayout(this);tools.setGravity(Gravity.CENTER);tools.setPadding(0,12,0,4);
-        Button report=actionButton("Share progress",0x55FFFFFF,0xFF547665);report.setTextSize(12);report.setOnClickListener(v->shareStatus());
-        Button backup=actionButton("Backup / restore",0x55FFFFFF,0xFF547665);backup.setTextSize(12);backup.setOnClickListener(v->backupMenu());
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,44,1);tp.setMargins(3,0,3,0);tools.addView(report,tp);tools.addView(backup,tp);reminder.addView(tools);
-        root.addView(reminder);
-
+        Button report=smallButton("Share progress");report.setTextColor(0xFF547665);report.setOnClickListener(v->shareStatus());
+        Button backup=smallButton("Backup / restore");backup.setTextColor(0xFF547665);backup.setOnClickListener(v->backupMenu());
+        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,42,1);tp.setMargins(3,0,3,0);tools.addView(report,tp);tools.addView(backup,tp);reminder.addView(tools);root.addView(reminder);
         ScrollView page=new ScrollView(this);page.setFillViewport(true);page.setClipToPadding(false);page.setBackgroundColor(0x00000000);page.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(page);refresh();
     }
     Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(0xFFFFFFFF);b.setBackground(shape(0x33FFFFFF,30));return b;}
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
     void refresh(){
-        list.removeAllViews();JSONArray a=tasks();int done=completed();
-        progress.setText(done+" / "+a.length()+" complete");
-        View parent=(View)list.getParent();if(parent instanceof LinearLayout){for(int i=0;i<((LinearLayout)parent).getChildCount();i++){View x=((LinearLayout)parent).getChildAt(i);if(x instanceof ProgressBar)((ProgressBar)x).setProgress(a.length()==0?100:done*100/a.length());}}
+        list.removeAllViews();JSONArray a=tasks();int done=completed();progress.setText(done+" / "+a.length()+" complete");
         for(int i=0;i<a.length();i++){
             JSONObject task=a.optJSONObject(i);final int index=i;boolean checked=task.optBoolean("done",false);
-            LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(8,5,6,5);item.setBackground(shape(checked?0x44FFFFFF:0xBFFFFFFF,18));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=9;list.addView(item,ip);
-            CheckBox cb=new CheckBox(this);cb.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xFF719B83,0xFF9DAFA4}));cb.setText(task.optString("text"));cb.setTextSize(16);cb.setTypeface(null,checked?0:1);cb.setTextColor(checked?0xFF829188:0xFF293D33);cb.setChecked(checked);cb.setMinHeight(56);cb.setPadding(5,8,4,8);item.addView(cb,new LinearLayout.LayoutParams(0,-2,1));
-            TextView more=text("⋯",23,0xFF71877A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(40,48));more.setOnClickListener(v->taskMenu(index));
-            cb.setOnCheckedChangeListener((button,is)->{try{JSONArray fresh=tasks();fresh.getJSONObject(index).put("done",is);saveTasks(fresh);}catch(Exception ignored){}refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();});
+            LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(5,10,5,10);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=13;list.addView(item,ip);
+            TextView check=text(checked?"✓":"",25,0xFFFFFFFF,true);check.setGravity(Gravity.CENTER);check.setBackground(circle(checked?0xFF739B83:0x00FFFFFF,checked?0xFF739B83:0xFF82998D));item.addView(check,new LinearLayout.LayoutParams(42,42));
+            TextView taskText=text(task.optString("text"),18,checked?0xFF829188:0xFF263B32,!checked);taskText.setGravity(Gravity.CENTER_VERTICAL);taskText.setPadding(15,0,4,0);
+            String emoji=task.optString("emoji",emojiFor(task.optString("text")));TextView taskEmoji=text(emoji,20,0xFF263B32,false);
+            LinearLayout words=new LinearLayout(this);words.setGravity(Gravity.CENTER_VERTICAL);words.addView(taskText,new LinearLayout.LayoutParams(0,-2,1));words.addView(taskEmoji);item.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            TextView more=text("⋯",22,0xFF71877A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(36,42));more.setOnClickListener(v->taskMenu(index));
+            item.setOnClickListener(v->{try{JSONArray fresh=tasks();JSONObject t=fresh.getJSONObject(index);boolean now=!t.optBoolean("done",false);t.put("done",now);if(!t.has("emoji"))t.put("emoji",emojiFor(t.optString("text")));saveTasks(fresh);}catch(Exception ignored){}refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();});
         }
         status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"I'll gently remind you in "+intervalLabel(interval())+".");
     }
+    GradientDrawable circle(int color,int stroke){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(color);d.setStroke(2,stroke);return d;}
+    String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
     String intervalLabel(int m){return m<60?m+" minutes":m==60?"1 hour":(m/60)+"h "+(m%60==0?"":m%60+"m");}
     void editTask(int index){
-        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("e.g. Read for 20 minutes");
-        if(index>=0)input.setText(tasks().optJSONObject(index).optString("text"));
-        new AlertDialog.Builder(this).setTitle(index<0?"Add a task":"Edit task").setView(input).setNegativeButton("Cancel",null).setPositiveButton(index<0?"Add":"Save",(d,w)->{
-            String value=input.getText().toString().trim();if(value.isEmpty())return;JSONArray a=tasks();
-            if(index<0)addJsonTask(a,value,false);else try{a.getJSONObject(index).put("text",value);}catch(Exception ignored){}
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(22,8,22,0);
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("What would you like to do?");
+        EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setHint("Emoji  ·  e.g. 💧  📖  🌿");emoji.setTextSize(18);
+        if(index>=0){JSONObject t=tasks().optJSONObject(index);input.setText(t.optString("text"));emoji.setText(t.optString("emoji",emojiFor(t.optString("text"))));}
+        fields.addView(input);fields.addView(emoji);
+        new AlertDialog.Builder(this).setTitle(index<0?"Add a habit":"Edit habit").setView(fields).setNegativeButton("Cancel",null).setPositiveButton(index<0?"Add habit":"Save",(d,w)->{
+            String value=input.getText().toString().trim();if(value.isEmpty())return;String symbol=emoji.getText().toString().trim();if(symbol.isEmpty())symbol=emojiFor(value);JSONArray a=tasks();
+            if(index<0){addJsonTask(a,value,false);try{a.getJSONObject(a.length()-1).put("emoji",symbol);}catch(Exception ignored){}}
+            else try{a.getJSONObject(index).put("text",value);a.getJSONObject(index).put("emoji",symbol);}catch(Exception ignored){}
             saveTasks(a);refresh();if(!allDone())scheduleNext();
         }).show();
     }
     void taskMenu(int index){new AlertDialog.Builder(this).setTitle("Task options").setItems(new String[]{"Edit task","Delete task"},(d,which)->{if(which==0)editTask(index);else new AlertDialog.Builder(this).setMessage("Delete this task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=tasks();a.remove(index);saveTasks(a);refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();}).show();}).show();}
-    void customInterval(){EditText e=new EditText(this);e.setInputType(2);e.setHint("Minutes (5–360)");new AlertDialog.Builder(this).setTitle("Custom reminder interval").setView(e).setNegativeButton("Cancel",(d,w)->setSpinnerToSaved()).setPositiveButton("Save",(d,w)->{try{int n=Integer.parseInt(e.getText().toString());if(n<5||n>360)throw new Exception();prefs.edit().putInt("interval_minutes",n).apply();if(!allDone())scheduleNext();setSpinnerToSaved();refresh();}catch(Exception ex){Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();setSpinnerToSaved();}}).show();}
+    void customInterval(){
+        EditText e=new EditText(this);e.setInputType(2);e.setSingleLine(true);e.setHint("Minutes (5–360)");e.setText(String.valueOf(interval()));
+        new AlertDialog.Builder(this).setTitle("Choose your own reminder").setMessage("Enter how many minutes should pass before the next gentle reminder.").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{int n=Integer.parseInt(e.getText().toString());if(n<5||n>360)throw new Exception();prefs.edit().putInt("interval_minutes",n).apply();if(!allDone())scheduleNext();buildUi();}catch(Exception ex){Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();}}).show();
+    }
     void setSpinnerToSaved(){int v=interval(),pos=5;for(int i=0;i<intervals.length;i++)if(intervals[i]==v)pos=i;intervalSpinner.setSelection(pos);}
     void chooseTheme(){
-        String[] choices={"Botanical  •  warm paper & leaves","Sky  •  soft blue & clouds","Lavender  •  floral & calm","Forest  •  sage & nature"};
-        new AlertDialog.Builder(this).setTitle("Choose your atmosphere").setItems(choices,(d,which)->{theme=which;prefs.edit().putInt("theme",theme).apply();root.setBackground(new ThemeBackground(theme));}).show();
+        String[] choices={"Botanical  ·  warm paper & leaves","Sky  ·  soft blue & clouds","Lavender  ·  floral & calm","Forest  ·  sage & nature"};
+        new AlertDialog.Builder(this).setTitle("Choose your atmosphere").setItems(choices,(d,which)->{theme=which;prefs.edit().putInt("theme",theme).apply();buildUi();}).show();
     }
     String statusReport(){
         String today=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());
