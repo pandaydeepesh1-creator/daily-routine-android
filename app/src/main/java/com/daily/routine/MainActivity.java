@@ -224,16 +224,24 @@ public class MainActivity extends Activity {
         reminderTitle.setGravity(Gravity.CENTER);
         reminderPanel.addView(reminderTitle);
 
-        boolean hasHabits=tasks().length()>0;
-        Button reminderButton=actionButton(!hasHabits?"Add a habit to begin":(allDone()?"All tasks completed":reminderButtonLabel()),themeAccentColor(theme),0xFFFFFFFF);
-        reminderButton.setTextSize(15);
+        LinearLayout reminderActions=new LinearLayout(this);
+        reminderActions.setOrientation(LinearLayout.HORIZONTAL);
+        reminderActions.setGravity(Gravity.CENTER_VERTICAL);
+        Button reminderButton=actionButton("Remind me after "+intervalLabel(interval()),themeAccentColor(theme),0xFFFFFFFF);
+        reminderButton.setTextSize(14);
         reminderButton.setMinHeight(dp(52));
-        reminderButton.setEnabled(hasHabits&&!allDone());
-        reminderButton.setAlpha(hasHabits&&!allDone()?1f:0.55f);
-        reminderButton.setOnClickListener(v->{if(hasHabits&&!allDone())chooseReminderInterval();});
-        LinearLayout.LayoutParams reminderButtonParams=new LinearLayout.LayoutParams(-1,dp(52));
-        reminderButtonParams.topMargin=dp(7);
-        reminderPanel.addView(reminderButton,reminderButtonParams);
+        reminderButton.setOnClickListener(v->handleRemindMeAfter());
+        LinearLayout.LayoutParams primaryParams=new LinearLayout.LayoutParams(0,dp(52),1f);
+        primaryParams.rightMargin=dp(8);
+        reminderActions.addView(reminderButton,primaryParams);
+        Button changeButton=actionButton("Change",themeAccentColor(theme),0xFFFFFFFF);
+        changeButton.setTextSize(12);
+        changeButton.setMinHeight(dp(46));
+        changeButton.setOnClickListener(v->chooseReminderInterval());
+        reminderActions.addView(changeButton,new LinearLayout.LayoutParams(dp(82),dp(46)));
+        LinearLayout.LayoutParams reminderActionsParams=new LinearLayout.LayoutParams(-1,dp(52));
+        reminderActionsParams.topMargin=dp(7);
+        reminderPanel.addView(reminderActions,reminderActionsParams);
 
         status=text("",11,themeInkColor(theme),false);
         status.setGravity(Gravity.CENTER);
@@ -247,17 +255,32 @@ public class MainActivity extends Activity {
     Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(0xFFFFFFFF);b.setBackground(shape(0x33FFFFFF,30));return b;}
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
     int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
-    String reminderButtonLabel(){
-        int m=interval();
-        return "Remind me in "+intervalLabel(m)+"  ·  Change";
+    int completedActivities(){
+        int count=completed();
+        JSONArray temporary=temporaryTasks();
+        String currentDay=today();
+        for(int i=0;i<temporary.length();i++){
+            JSONObject task=temporary.optJSONObject(i);
+            if(task!=null&&currentDay.equals(task.optString("date",""))&&task.optBoolean("done",false))count++;
+        }
+        return count;
+    }
+    void handleRemindMeAfter(){
+        if(completedActivities()==0||afterNine())return;
+        if(allDone()){
+            cancelAlarm();
+            AlarmReceiver.nextMorning(this);
+        }else{
+            scheduleNext();
+        }
+        finish();
     }
     void chooseReminderInterval(){
         String[] choices={"25 minutes","45 minutes","1 hour","90 minutes","2 hours","Custom time…"};
-        new AlertDialog.Builder(this).setTitle("When should I remind you?").setItems(choices,(d,which)->{
+        new AlertDialog.Builder(this).setTitle("Change reminder time").setItems(choices,(d,which)->{
             if(which==5){customInterval();return;}
             int[] values={25,45,60,90,120};
             prefs.edit().putInt("interval_minutes",values[which]).apply();
-            if(!allDone())scheduleNext();
             buildUi();
         }).setNegativeButton("Cancel",null).show();
     }
@@ -276,10 +299,21 @@ public class MainActivity extends Activity {
         addAddRow("Add temporary task",()->addTemporaryTask());
         status.setText(habits.length()==0?"Add your first permanent habit to build your checklist.":(allDone()?"✓  All permanent habits completed for today.":"Next reminder: "+intervalLabel(interval())+"."));
         View reminderView=root.getChildAt(root.getChildCount()-1);
-        if(reminderView instanceof LinearLayout){LinearLayout panel=(LinearLayout)reminderView;
-            if(panel.getChildCount()>1&&panel.getChildAt(1) instanceof Button){Button b=(Button)panel.getChildAt(1);boolean has=habits.length()>0,finished=allDone()||afterNine();
-                b.setText(afterNine()?"No more reminders today":(!has?"Add a habit to begin":(finished?"All tasks completed":reminderButtonLabel())));
-                b.setEnabled(has&&!finished);b.setAlpha(has&&!finished?1f:0.55f);
+        if(reminderView instanceof LinearLayout){
+            LinearLayout panel=(LinearLayout)reminderView;
+            if(panel.getChildCount()>1&&panel.getChildAt(1) instanceof LinearLayout){
+                LinearLayout actions=(LinearLayout)panel.getChildAt(1);
+                boolean has=habits.length()>0||temp.length()>0;
+                boolean canContinue=completedActivities()>0&&!afterNine();
+                if(actions.getChildCount()>0&&actions.getChildAt(0) instanceof Button){
+                    Button primary=(Button)actions.getChildAt(0);
+                    primary.setText(afterNine()?"No more reminders today":(!has?"Add a task first":(allDone()?"All tasks completed · Close":"Remind me after "+intervalLabel(interval()))));
+                    primary.setEnabled(canContinue);primary.setAlpha(canContinue?1f:0.55f);
+                }
+                if(actions.getChildCount()>1&&actions.getChildAt(1) instanceof Button){
+                    Button change=(Button)actions.getChildAt(1);
+                    change.setEnabled(has&&!afterNine());change.setAlpha(has&&!afterNine()?1f:0.55f);
+                }
             }
         }
     }
@@ -305,7 +339,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);list.addView(row,rp);
         row.setOnClickListener(v->{if(temporary){JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}else{
             if(afterNine())return;JSONArray a=tasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTasks(a);
-            refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
+            refresh();if(allDone())cancelAlarm();
         }});
         row.setOnLongClickListener(v->{if(temporary)temporaryTaskMenu(index);else taskMenu(index);return true;});
     }
@@ -375,7 +409,7 @@ public class MainActivity extends Activity {
     void taskMenu(int index){new AlertDialog.Builder(this).setTitle("Task options").setItems(new String[]{"Edit task","Delete task"},(d,which)->{if(which==0)editTask(index);else new AlertDialog.Builder(this).setMessage("Delete this task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=tasks();a.remove(index);saveTasks(a);refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();}).show();}).show();}
     void customInterval(){
         EditText e=new EditText(this);e.setInputType(2);e.setSingleLine(true);e.setHint("Minutes (5–360)");e.setText(String.valueOf(interval()));
-        new AlertDialog.Builder(this).setTitle("Choose your own reminder").setMessage("Enter how many minutes should pass before the next gentle reminder.").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{int n=Integer.parseInt(e.getText().toString());if(n<5||n>360)throw new Exception();prefs.edit().putInt("interval_minutes",n).apply();if(!allDone())scheduleNext();buildUi();}catch(Exception ex){Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();}}).show();
+        new AlertDialog.Builder(this).setTitle("Choose your own reminder").setMessage("Enter how many minutes should pass before the next gentle reminder.").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{int n=Integer.parseInt(e.getText().toString());if(n<5||n>360)throw new Exception();prefs.edit().putInt("interval_minutes",n).apply();buildUi();}catch(Exception ex){Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();}}).show();
     }
     void setSpinnerToSaved(){int v=interval(),pos=5;for(int i=0;i<intervals.length;i++)if(intervals[i]==v)pos=i;intervalSpinner.setSelection(pos);}
     void chooseTheme(){
