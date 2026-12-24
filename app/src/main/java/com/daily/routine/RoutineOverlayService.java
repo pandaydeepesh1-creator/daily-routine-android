@@ -141,7 +141,7 @@ public class RoutineOverlayService extends Service {
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
         if(bold)t.setTypeface(null,1);return t;
     }
-    private void renderOverlay(){closeOverlay();showOverlay();}
+    private void renderOverlay(){if(overlay!=null){try{wm.removeView(overlay);}catch(Exception ignored){}overlay=null;}showOverlay();}
     private void closeOverlay(){
         if(overlay!=null){try{wm.removeView(overlay);}catch(Exception ignored){}overlay=null;}
         stopForeground(true);stopSelf();
