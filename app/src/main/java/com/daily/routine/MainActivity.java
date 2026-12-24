@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
     JSONArray temporaryTasks(){return RoutineState.temporaryTasks(this);}
     void saveTemporaryTasks(JSONArray a){RoutineState.saveTemporaryTasks(this,a);}
     String today(){return RoutineState.todayKey();}
-    boolean afterNine(){return RoutineState.afterNine();}
+    boolean afterNine(){return RoutineState.afterDeadline(this);}
     boolean allDone(){return RoutineState.allDone(this);}
     int completed(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optBoolean("done",false))n++;return n;}
     int interval(){return RoutineState.intervalMinutes(this);}
@@ -86,6 +86,26 @@ public class MainActivity extends Activity {
     boolean activationReached(){Calendar c=Calendar.getInstance();return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE)>=activationHour()*60+activationMinute();}
     String activationLabel(){return String.format(Locale.getDefault(),"%02d:%02d %s",((activationHour()+11)%12)+1,activationMinute(),activationHour()<12?"AM":"PM");}
     void chooseActivationTime(){Calendar c=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{prefs.edit().putInt("activation_hour",hour).putInt("activation_minute",minute).apply();cancelAlarm();if(activationReached()&&!allDone())scheduleNext();else AlarmReceiver.nextMorning(this);buildUi();},activationHour(),activationMinute(),false).show();}
+    String deadlineLabel(){
+        Calendar c=Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY,RoutineState.deadlineHour(this));
+        c.set(Calendar.MINUTE,RoutineState.deadlineMinute(this));
+        return new SimpleDateFormat("h:mm a",Locale.getDefault()).format(c.getTime());
+    }
+    void chooseDeadlineTime(){
+        new TimePickerDialog(this,(view,hour,minute)->{
+            prefs.edit().putInt("deadline_hour",hour).putInt("deadline_minute",minute).apply();
+            RoutineState.processEndOfDay(this);
+            AlarmReceiver.scheduleDayEnd(this);
+            if(afterNine()||allDone()){
+                cancelAlarm();
+                AlarmReceiver.nextMorning(this);
+            }else{
+                AlarmReceiver.resumeReminder(this);
+            }
+            buildUi();
+        },RoutineState.deadlineHour(this),RoutineState.deadlineMinute(this),false).show();
+    }
     void scheduleNext(){AlarmReceiver.scheduleNextReminder(this);}
     PendingIntent alarmPending(){Intent i=new Intent(this,AlarmReceiver.class);return PendingIntent.getBroadcast(this,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     void setAlarm(long when){
@@ -177,6 +197,17 @@ public class MainActivity extends Activity {
         themeParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(themeBtn,themeParams);
         header.addView(settings);
+        TextView deadline=text("Reminders stop at  "+deadlineLabel(),12,themeInkColor(theme),true);
+        deadline.setGravity(Gravity.CENTER);
+        deadline.setPadding(dp(14),dp(10),dp(14),dp(10));
+        deadline.setBackground(shape(0xCCFFFFFF,dp(24)));
+        deadline.setClickable(true);
+        deadline.setFocusable(true);
+        deadline.setOnClickListener(v->chooseDeadlineTime());
+        deadline.setContentDescription("Reminders stop at "+deadlineLabel()+". Change daily reminder deadline.");
+        LinearLayout.LayoutParams deadlineParams=new LinearLayout.LayoutParams(-1,-2);
+        deadlineParams.setMargins(dp(3),dp(7),dp(3),0);
+        header.addView(deadline,deadlineParams);
         TextView historyLink=text("▤  View habit history",12,themeAccentColor(theme),true);
         historyLink.setGravity(Gravity.CENTER);historyLink.setPadding(0,dp(9),0,dp(3));
         historyLink.setOnClickListener(v->showHabitHistory());header.addView(historyLink);
@@ -360,9 +391,13 @@ public class MainActivity extends Activity {
         }).show();
     }
     void temporaryTaskMenu(int index){
-        new AlertDialog.Builder(this).setTitle("Temporary task").setItems(new String[]{"Edit / change date","Delete task"},(d,w)->{
-            if(w==0)editTemporaryTask(index);else new AlertDialog.Builder(this).setMessage("Delete this temporary task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=temporaryTasks();a.remove(index);saveTemporaryTasks(a);refresh();}).show();
-        }).show();
+        new AlertDialog.Builder(this).setTitle("Temporary task priority and options")
+            .setItems(new String[]{"Move up  ↑","Move down  ↓","Edit / change date","Delete task"},(d,w)->{
+                if(w==0)moveTemporaryTask(index,-1);
+                else if(w==1)moveTemporaryTask(index,1);
+                else if(w==2)editTemporaryTask(index);
+                else new AlertDialog.Builder(this).setMessage("Delete this temporary task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=temporaryTasks();a.remove(index);saveTemporaryTasks(a);refresh();}).show();
+            }).show();
     }
     void editTemporaryTask(int index){
         JSONArray a=temporaryTasks();JSONObject old=a.optJSONObject(index);if(old==null)return;
@@ -408,7 +443,30 @@ public class MainActivity extends Activity {
             saveTasks(a);refresh();if(!afterNine()&&!allDone())scheduleNext();
         }).show();
     }
-    void taskMenu(int index){new AlertDialog.Builder(this).setTitle("Task options").setItems(new String[]{"Edit task","Delete task"},(d,which)->{if(which==0)editTask(index);else new AlertDialog.Builder(this).setMessage("Delete this task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=tasks();a.remove(index);saveTasks(a);refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();}).show();}).show();}
+    void movePermanentTask(int index,int offset){
+        JSONArray a=tasks();int target=index+offset;
+        if(index<0||index>=a.length()||target<0||target>=a.length())return;
+        JSONObject current=a.optJSONObject(index),other=a.optJSONObject(target);
+        if(current==null||other==null)return;
+        a.put(index,other);a.put(target,current);saveTasks(a);refresh();
+    }
+    void moveTemporaryTask(int index,int offset){
+        JSONArray a=temporaryTasks();JSONObject current=a.optJSONObject(index);if(current==null)return;
+        String date=current.optString("date","");int target=-1;
+        if(offset<0){for(int i=index-1;i>=0;i--){JSONObject item=a.optJSONObject(i);if(item!=null&&date.equals(item.optString("date",""))){target=i;break;}}}
+        else{for(int i=index+1;i<a.length();i++){JSONObject item=a.optJSONObject(i);if(item!=null&&date.equals(item.optString("date",""))){target=i;break;}}}
+        if(target<0)return;JSONObject other=a.optJSONObject(target);if(other==null)return;
+        a.put(index,other);a.put(target,current);saveTemporaryTasks(a);refresh();
+    }
+    void taskMenu(int index){
+        new AlertDialog.Builder(this).setTitle("Task priority and options")
+            .setItems(new String[]{"Move up  ↑","Move down  ↓","Edit task","Delete task"},(d,which)->{
+                if(which==0)movePermanentTask(index,-1);
+                else if(which==1)movePermanentTask(index,1);
+                else if(which==2)editTask(index);
+                else new AlertDialog.Builder(this).setMessage("Delete this task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=tasks();a.remove(index);saveTasks(a);refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();}).show();
+            }).show();
+    }
     void customInterval(){
         EditText e=new EditText(this);e.setInputType(2);e.setSingleLine(true);e.setHint("Minutes (5–360)");e.setText(String.valueOf(interval()));
         new AlertDialog.Builder(this).setTitle("Choose your own reminder").setMessage("Enter how many minutes should pass before the next gentle reminder.").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{int n=Integer.parseInt(e.getText().toString());if(n<5||n>360)throw new Exception();prefs.edit().putInt("interval_minutes",n).apply();buildUi();}catch(Exception ex){Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();}}).show();
