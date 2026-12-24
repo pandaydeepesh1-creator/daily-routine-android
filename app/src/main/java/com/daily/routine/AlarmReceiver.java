@@ -144,6 +144,43 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
     }
 
+    private static void postChecklistReminder(Context c) {
+        if (Build.VERSION.SDK_INT >= 33
+            && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+
+        Intent open = new Intent(c, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("show_reminder_overlay", true);
+        PendingIntent fullScreen = PendingIntent.getActivity(c, 2101, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationManager manager = (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = manager.getNotificationChannel("routine_alarm");
+            if (channel == null) {
+                channel = new NotificationChannel("routine_alarm", "Daily Routine reminders", NotificationManager.IMPORTANCE_HIGH);
+                channel.setDescription("Full-screen reminders for your daily checklist");
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                manager.createNotificationChannel(channel);
+            }
+        }
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(c, "routine_alarm")
+            : new Notification.Builder(c);
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Your daily checklist is ready")
+            .setContentText("Tap to open your checklist.")
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(fullScreen)
+            .setFullScreenIntent(fullScreen, true)
+            .setAutoCancel(true);
+        try { manager.notify(2101, builder.build()); } catch (SecurityException ignored) {}
+    }
+
     static boolean show(Context c) {
         RoutineState.ensureToday(c);
         RoutineState.processEndOfDay(c);
@@ -154,7 +191,12 @@ public class AlarmReceiver extends BroadcastReceiver {
             return false;
         }
         if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(c)) return false;
-        RoutineOverlayService.launch(c);
+        postChecklistReminder(c);
+        try {
+            RoutineOverlayService.launch(c);
+        } catch (RuntimeException backgroundStartBlocked) {
+            // The full-screen alarm notification remains available as the Android-approved fallback.
+        }
         RoutineState.preferences(c).edit()
             .putString("unlock_notice_day", RoutineState.todayKey())
             .putBoolean("reminder_pending_unlock", false)
