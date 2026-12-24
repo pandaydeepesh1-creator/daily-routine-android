@@ -36,9 +36,12 @@ public class MainActivity extends Activity {
 
     void ensureToday(){ RoutineState.ensureToday(this); }
     void ensureTasks(){
-        if(prefs.getString("tasks","").isEmpty()){
+        JSONArray existing=tasks();
+        if(existing.length()==0){
             JSONArray a=new JSONArray();
-            addJsonTask(a,"Drink vinegar water",false); addJsonTask(a,"Take my medicine before meal",false); addJsonTask(a,"Go for a walk",false);
+            addJsonTask(a,"Drink vinegar water",false);
+            addJsonTask(a,"Take my medicine before meal",false);
+            addJsonTask(a,"Go for a walk",false);
             prefs.edit().putString("tasks",a.toString()).apply();
         }
     }
