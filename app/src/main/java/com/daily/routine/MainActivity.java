@@ -118,11 +118,13 @@ public class MainActivity extends Activity {
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
     int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
     void refresh(){
-        // Diagnostic-simple checklist: plain TextViews only.
+        // Render each task as a native Android Button. This avoids the invisible
+        // TextView row rendering seen on the affected Android 16 device.
         list.removeAllViews();
         list.setOrientation(LinearLayout.VERTICAL);
         list.setVisibility(View.VISIBLE);
-        list.setBackgroundColor(Color.TRANSPARENT);
+        list.setBackgroundColor(0x00000000);
+        list.setMinimumHeight(dp(1));
         JSONArray a=tasks();
         int done=completed();
         progress.setText(done+" / "+a.length()+" complete");
@@ -133,16 +135,19 @@ public class MainActivity extends Activity {
             final String name=task.optString("text","Untitled task");
             final boolean checked=task.optBoolean("done",false);
             final String emoji=task.optString("emoji",emojiFor(name));
-            TextView row=text((checked?"✓     ":"○     ")+emoji+"   "+name,
-                19,checked?0xFF829188:0xFF263B32,!checked);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12),dp(8),dp(12),dp(8));
-            row.setMinHeight(dp(64));
-            row.setBackgroundColor(Color.TRANSPARENT);
+            Button row=new Button(this);
+            row.setAllCaps(false);
+            row.setText((checked?"✓     ":"○     ")+emoji+"   "+name);
+            row.setTextSize(17);
+            row.setTextColor(checked?0xFF64766B:0xFF20392F);
+            row.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            row.setPadding(dp(16),0,dp(12),0);
+            row.setBackground(shape(checked?0xFFDCE8D9:0xFFFFFCF5,dp(16)));
+            row.setMinHeight(dp(62));
             row.setVisibility(View.VISIBLE);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,dp(68));
-            params.bottomMargin=dp(4);
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(64));
+            params.bottomMargin=dp(8);
             list.addView(row,params);
             row.setOnClickListener(v->{
                 try{
@@ -159,6 +164,7 @@ public class MainActivity extends Activity {
             });
             row.setOnLongClickListener(v->{taskMenu(index);return true;});
         }
+        list.requestLayout();
         status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"I'll gently remind you in "+intervalLabel(interval())+".");
     }
     GradientDrawable circle(int color,int stroke){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(color);d.setStroke(2,stroke);return d;}
