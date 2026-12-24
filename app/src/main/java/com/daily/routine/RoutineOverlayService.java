@@ -111,6 +111,24 @@ public class RoutineOverlayService extends Service {
                 save(fresh);renderOverlay();
             });
         }
+        JSONArray temporary=RoutineState.temporaryTasks(this);
+        String today=RoutineState.todayKey();
+        if(temporary.length()>0){
+            TextView temporaryHeading=label("TEMPORARY TASKS",12,accent(),true);
+            temporaryHeading.setPadding(0,dp(14),0,dp(10));body.addView(temporaryHeading);
+            for(int i=0;i<temporary.length();i++){
+                JSONObject item=temporary.optJSONObject(i);if(item==null||!today.equals(item.optString("date","")))continue;
+                final int tempIndex=i;boolean tempDone=item.optBoolean("done",false);
+                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(12),dp(12));
+                row.setBackground(shape(tempDone?0xFFDCE8D9:0xFFFDFEFC,18));
+                TextView mark=label(tempDone?"✓":"",18,Color.WHITE,true);mark.setGravity(Gravity.CENTER);
+                GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);circle.setColor(tempDone?accent():Color.TRANSPARENT);circle.setStroke(dp(2),accent());
+                mark.setBackground(circle);row.addView(mark,new LinearLayout.LayoutParams(dp(32),dp(32)));
+                TextView name=label(item.optString("emoji","✨")+"   "+item.optString("text","Task"),16,ink(),!tempDone);name.setPadding(dp(12),0,0,0);
+                row.addView(name,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);body.addView(row,rp);
+                row.setOnClickListener(v->{if(RoutineState.afterNine())return;JSONArray fresh=RoutineState.temporaryTasks(this);JSONObject task=fresh.optJSONObject(tempIndex);if(task==null)return;try{task.put("done",!task.optBoolean("done",false));}catch(Exception ignored){}RoutineState.saveTemporaryTasks(this,fresh);renderOverlay();});
+            }
+        }
         TextView hint=label("Complete at least one habit to continue.",13,ink(),false);
         hint.setPadding(0,dp(8),0,dp(12));body.addView(hint);
         Button remind=new Button(this);
