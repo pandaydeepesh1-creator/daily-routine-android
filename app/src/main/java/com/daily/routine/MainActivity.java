@@ -36,16 +36,27 @@ public class MainActivity extends Activity {
 
     void ensureToday(){ RoutineState.ensureToday(this); }
     void ensureTasks(){
+        // New installs start with an empty, personal checklist.
         if(!prefs.getBoolean("tasks_initialized",false)){
-            JSONArray existing=tasks();
-            if(existing.length()==0){
-                JSONArray a=new JSONArray();
-                addJsonTask(a,"Drink vinegar water",false);
-                addJsonTask(a,"Take my medicine before meal",false);
-                addJsonTask(a,"Go for a walk",false);
-                prefs.edit().putString("tasks",a.toString()).apply();
-            }
+            if(tasks().length()==0) prefs.edit().putString("tasks","[]").apply();
             prefs.edit().putBoolean("tasks_initialized",true).apply();
+        }
+        // One-time migration: remove only the three former built-in starter
+        // habits, preserving every other habit the user may have added.
+        if(!prefs.getBoolean("starter_habits_removed_v1",false)){
+            JSONArray existing=tasks();
+            JSONArray kept=new JSONArray();
+            for(int i=0;i<existing.length();i++){
+                JSONObject item=existing.optJSONObject(i);
+                if(item==null) continue;
+                String name=item.optString("text","").trim();
+                boolean starter=name.equalsIgnoreCase("Drink vinegar water")
+                    || name.equalsIgnoreCase("Take my medicine before meal")
+                    || name.equalsIgnoreCase("Go for a walk");
+                if(!starter) kept.put(item);
+            }
+            prefs.edit().putString("tasks",kept.toString())
+                .putBoolean("starter_habits_removed_v1",true).apply();
         }
     }
     void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
@@ -123,20 +134,29 @@ public class MainActivity extends Activity {
         LinearLayout settings=new LinearLayout(this);
         settings.setOrientation(LinearLayout.HORIZONTAL);
         settings.setGravity(Gravity.CENTER);
-        Button activation=smallButton("Morning starts from\n"+activationLabel());
-        activation.setTextSize(11);
+        TextView activation=text("Morning starts from\n"+activationLabel(),12,themeInkColor(theme),true);
         activation.setGravity(Gravity.CENTER);
-        activation.setTextColor(themeInkColor(theme));
-        activation.setBackground(shape(0xCCFFFFFF,dp(24)));
+        activation.setIncludeFontPadding(false);
+        activation.setPadding(dp(12),dp(8),dp(12),dp(8));
+        activation.setBackground(shape(0xCCFFFFFF,dp(40)));
+        activation.setMinHeight(dp(64));
+        activation.setClickable(true);
+        activation.setFocusable(true);
         activation.setOnClickListener(v->chooseActivationTime());
-        Button themeBtn=smallButton("✦  "+themeNames[Math.max(0,Math.min(3,theme))]);
-        themeBtn.setTextColor(themeInkColor(theme));
-        themeBtn.setBackground(shape(0xCCFFFFFF,dp(24)));
+        activation.setContentDescription("Morning starts from "+activationLabel()+". Change activation time.");
+        TextView themeBtn=text("✦  "+themeNames[Math.max(0,Math.min(3,theme))],13,themeInkColor(theme),true);
+        themeBtn.setGravity(Gravity.CENTER);
+        themeBtn.setIncludeFontPadding(false);
+        themeBtn.setPadding(dp(12),dp(8),dp(12),dp(8));
+        themeBtn.setBackground(shape(0xCCFFFFFF,dp(40)));
+        themeBtn.setMinHeight(dp(64));
+        themeBtn.setClickable(true);
+        themeBtn.setFocusable(true);
         themeBtn.setOnClickListener(v->chooseTheme());
-        LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(54),1);
+        LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(64),1);
         settingParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(activation,settingParams);
-        LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(54),1);
+        LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(64),1);
         themeParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(themeBtn,themeParams);
         header.addView(settings);
@@ -186,12 +206,13 @@ public class MainActivity extends Activity {
         reminderTitle.setGravity(Gravity.CENTER);
         reminderPanel.addView(reminderTitle);
 
-        Button reminderButton=actionButton(allDone()?"All tasks completed":reminderButtonLabel(),themeAccentColor(theme),0xFFFFFFFF);
+        boolean hasHabits=tasks().length()>0;
+        Button reminderButton=actionButton(!hasHabits?"Add a habit to begin":(allDone()?"All tasks completed":reminderButtonLabel()),themeAccentColor(theme),0xFFFFFFFF);
         reminderButton.setTextSize(15);
         reminderButton.setMinHeight(dp(52));
-        reminderButton.setEnabled(!allDone());
-        reminderButton.setAlpha(allDone()?0.55f:1f);
-        reminderButton.setOnClickListener(v->{if(!allDone())chooseReminderInterval();});
+        reminderButton.setEnabled(hasHabits&&!allDone());
+        reminderButton.setAlpha(hasHabits&&!allDone()?1f:0.55f);
+        reminderButton.setOnClickListener(v->{if(hasHabits&&!allDone())chooseReminderInterval();});
         LinearLayout.LayoutParams reminderButtonParams=new LinearLayout.LayoutParams(-1,dp(52));
         reminderButtonParams.topMargin=dp(7);
         reminderPanel.addView(reminderButton,reminderButtonParams);
@@ -305,17 +326,18 @@ public class MainActivity extends Activity {
         addParams.topMargin=dp(2);
         list.addView(addRow,addParams);
 
-        status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"Next reminder: "+intervalLabel(interval())+".");
+        status.setText(tasks().length()==0?"Add your first habit to build your checklist.":(allDone()?"✓  All done. Enjoy the rest of your day.":"Next reminder: "+intervalLabel(interval())+"."));
         // Refresh the reminder button label after interval changes or task completion.
         View reminderView=root.getChildAt(root.getChildCount()-1);
         if(reminderView instanceof LinearLayout){
             LinearLayout panel=(LinearLayout)reminderView;
             if(panel.getChildCount()>1 && panel.getChildAt(1) instanceof Button){
                 Button reminder=(Button)panel.getChildAt(1);
+                boolean hasHabits=tasks().length()>0;
                 boolean finished=allDone();
-                reminder.setText(finished?"All tasks completed":reminderButtonLabel());
-                reminder.setEnabled(!finished);
-                reminder.setAlpha(finished?0.55f:1f);
+                reminder.setText(!hasHabits?"Add a habit to begin":(finished?"All tasks completed":reminderButtonLabel()));
+                reminder.setEnabled(hasHabits&&!finished);
+                reminder.setAlpha(hasHabits&&!finished?1f:0.55f);
             }
         }
     }
