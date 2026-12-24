@@ -148,7 +148,7 @@ public class RoutineOverlayService extends Service {
         remind.setAllCaps(false);remind.setTextColor(Color.WHITE);remind.setTextSize(15);
         remind.setBackground(shape(accent(),dp(18)));
         remind.setText(RoutineState.allDone(this)?"All tasks completed · Close":"Remind me after "+intervalText);
-        remind.setEnabled(canContinue);remind.setAlpha(canContinue?1f:.5f);
+        remind.setEnabled(canContinue);remind.setAlpha(RoutineState.allDone(this)?0.68f:(canContinue?1f:.5f));
         remind.setOnClickListener(v->{
             if(!canContinue)return;
             if(RoutineState.allDone(this)){
