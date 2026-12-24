@@ -62,7 +62,7 @@ public class RoutineOverlayService extends Service {
     private int card(){int t=theme();return t==1?0xFFF8FCFD:t==2?0xFFFFFCFF:t==3?0xFFF8FBF5:0xFFFFFCF5;}
 
     private JSONArray tasks(){return RoutineState.tasks(this);}
-    private void save(JSONArray a){RoutineState.preferences(this).edit().putString("tasks",a.toString()).apply();}
+    private void save(JSONArray a){RoutineState.preferences(this).edit().putString("permanent_tasks",a.toString()).putString("tasks",a.toString()).apply();}
     private int doneCount(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i)!=null&&a.optJSONObject(i).optBoolean("done"))n++;return n;}
 
     private void showOverlay(){
