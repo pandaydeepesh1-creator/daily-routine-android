@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
         theme=prefs.getInt("theme",0);
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(22,22,22,18);
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(18,14,18,14);root.setFitsSystemWindows(true);
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{palettes[theme][0],palettes[theme][1]});root.setBackground(bg);
         LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setPadding(4,8,4,18);
         TextView top=text("YOUR DAY, YOUR PACE",12,0xFFDCEAF5,true);header.addView(top);
@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         intervalSpinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,intervalNames);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);intervalSpinner.setAdapter(adapter);
         int selected=0;for(int i=0;i<intervals.length;i++)if(intervals[i]==interval())selected=i;intervalSpinner.setSelection(selected);
         intervalSpinner.setBackground(shape(0xFFFFFFFF,16));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,50);sp.topMargin=7;bottom.addView(intervalSpinner,sp);
-        intervalSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){boolean first=true;public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(first){first=false;return;}if(intervals[pos]==-1){customInterval();return;}prefs.edit().putInt("interval_minutes",intervals[pos]).apply();if(!allDone())scheduleNext();}});
+        intervalSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){boolean first=true;public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(first){first=false;return;}if(intervals[pos]==-1){customInterval();return;}prefs.edit().putInt("interval_minutes",intervals[pos]).apply();if(!allDone())scheduleNext();refresh();}});
         Button snooze=actionButton("Remind me again",0xFF163D54,0xFFFFFFFF);snooze.setOnClickListener(v->{if(!allDone()){scheduleNext();finish();}});LinearLayout.LayoutParams sb=new LinearLayout.LayoutParams(-1,52);sb.topMargin=10;bottom.addView(snooze,sb);
         status=text("",13,0xFFEAF3F8,false);status.setGravity(Gravity.CENTER);status.setPadding(0,10,0,0);bottom.addView(status);
         LinearLayout toolsRow=new LinearLayout(this);toolsRow.setOrientation(0);toolsRow.setGravity(Gravity.CENTER);toolsRow.setPadding(0,8,0,0);
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
             JSONObject task=a.optJSONObject(i);final String id=task.optString("id");final int index=i;boolean checked=task.optBoolean("done",false);
             LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(10,7,8,7);item.setBackground(shape(0xFFFFFFFF,16));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=8;list.addView(item,ip);
             CheckBox cb=new CheckBox(this);cb.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xFF20A477,0xFF9AAABA}));cb.setText(task.optString("text"));cb.setTextSize(15);cb.setTextColor(checked?0xFF8795A3:0xFF243447);cb.setChecked(checked);cb.setPadding(2,8,2,8);item.addView(cb,new LinearLayout.LayoutParams(0,-2,1));
-            TextView more=text("⋮",25,0xFF75869A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(36,44));more.setOnClickListener(v->taskMenu(index));
+            TextView more=text("•••",16,0xFF52677A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(36,44));more.setOnClickListener(v->taskMenu(index));
             cb.setOnCheckedChangeListener((button,is)->{try{JSONArray fresh=tasks();fresh.getJSONObject(index).put("done",is);saveTasks(fresh);}catch(Exception ignored){}refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();});
         }
         status.setText(allDone()?"Everything is complete. Enjoy your day!": "Your next reminder is in "+intervalLabel(interval())+".");
