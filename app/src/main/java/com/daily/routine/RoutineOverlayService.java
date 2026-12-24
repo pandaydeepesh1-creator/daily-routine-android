@@ -182,7 +182,7 @@ public class RoutineOverlayService extends Service {
 
     private void changeReminderTime(){
         String[] choices={"25 minutes","45 minutes","1 hour","90 minutes","2 hours","Custom time…"};
-        new AlertDialog.Builder(this).setTitle("Change reminder time").setItems(choices,(dialog,which)->{
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Change reminder time").setItems(choices,(dialog,which)->{
             if(which<5){
                 int[] values={25,45,60,90,120};
                 RoutineState.preferences(this).edit().putInt("interval_minutes",values[which]).apply();
@@ -193,7 +193,7 @@ public class RoutineOverlayService extends Service {
                 input.setSingleLine(true);
                 input.setHint("Minutes (5–360)");
                 input.setText(String.valueOf(RoutineState.intervalMinutes(this)));
-                new AlertDialog.Builder(this).setTitle("Custom reminder time")
+                AlertDialog customDialog=new AlertDialog.Builder(this).setTitle("Custom reminder time")
                     .setMessage("Choose a delay between 5 and 360 minutes.")
                     .setView(input).setNegativeButton("Cancel",null)
                     .setPositiveButton("Save",(d,w)->{
@@ -205,9 +205,17 @@ public class RoutineOverlayService extends Service {
                         }catch(Exception e){
                             Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();
                         }
-                    }).show();
+                    }).create();
+                showOverlayDialog(customDialog);
             }
-        }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Cancel",null).create();
+        showOverlayDialog(picker);
+    }
+
+    private void showOverlayDialog(AlertDialog dialog){
+        if(Build.VERSION.SDK_INT>=26 && dialog.getWindow()!=null)
+            dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        dialog.show();
     }
 
     private TextView label(String s,int size,int color,boolean bold){
