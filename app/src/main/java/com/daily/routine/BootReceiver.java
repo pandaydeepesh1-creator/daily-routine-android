@@ -11,7 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         RoutineState.ensureToday(context);
         RoutineState.processEndOfDay(context);
         AlarmReceiver.scheduleDayEnd(context);
-        if (RoutineState.afterDeadline(this) || RoutineState.allDone(context)) {
+        if (RoutineState.afterDeadline(context) || RoutineState.allDone(context)) {
             AlarmReceiver.cancel(context);
             AlarmReceiver.nextMorning(context);
         } else if (RoutineState.activationReached(context)) {
