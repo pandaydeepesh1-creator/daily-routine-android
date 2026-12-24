@@ -72,6 +72,14 @@ public final class RoutineState {
         return true;
     }
 
+    public static long nextReminderMillis(Context context) {
+        return preferences(context).getLong("next_reminder_at", 0L);
+    }
+
+    public static void setNextReminderMillis(Context context, long whenMillis) {
+        preferences(context).edit().putLong("next_reminder_at", whenMillis).apply();
+    }
+
     public static int intervalMinutes(Context context) {
         return Math.max(5, Math.min(360,
             preferences(context).getInt("interval_minutes", 60)));
