@@ -665,6 +665,7 @@ public class MainActivity extends Activity {
         TextView meaning=text(label,10,themeInkColor(theme),false);meaning.setPadding(dp(3),0,0,0);item.addView(meaning);
         parent.addView(item,new LinearLayout.LayoutParams(0,-2,1));
     }
+    // Daily history lists all permanent habits and distinguishes later additions from missing records.
     void showHistoryDay(String day){
         JSONObject record=historyForDate(day);
         String dateLabel=day;
