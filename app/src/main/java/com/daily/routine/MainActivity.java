@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
     int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
     void refresh(){
+        // Diagnostic-simple checklist: plain TextViews only.
         list.removeAllViews();
         list.setOrientation(LinearLayout.VERTICAL);
         list.setVisibility(View.VISIBLE);
@@ -125,67 +126,38 @@ public class MainActivity extends Activity {
         JSONArray a=tasks();
         int done=completed();
         progress.setText(done+" / "+a.length()+" complete");
-
         for(int i=0;i<a.length();i++){
             JSONObject task=a.optJSONObject(i);
             if(task==null) continue;
             final int index=i;
-            final String taskName=task.optString("text","Untitled task");
+            final String name=task.optString("text","Untitled task");
             final boolean checked=task.optBoolean("done",false);
-
-            LinearLayout item=new LinearLayout(this);
-            item.setOrientation(LinearLayout.HORIZONTAL);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(6),dp(6),dp(6),dp(6));
-            item.setMinimumHeight(dp(68));
-            item.setBackgroundColor(Color.TRANSPARENT);
-            item.setVisibility(View.VISIBLE);
-            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,dp(72));
-            rowParams.bottomMargin=dp(5);
-            list.addView(item,rowParams);
-
-            TextView check=text(checked?"✓":"",22,Color.WHITE,true);
-            check.setGravity(Gravity.CENTER);
-            check.setBackground(circle(checked?0xFF739B83:Color.TRANSPARENT,0xFF82998D));
-            item.addView(check,new LinearLayout.LayoutParams(dp(42),dp(42)));
-
-            TextView taskText=text(taskName,18,checked?0xFF829188:0xFF263B32,!checked);
-            taskText.setGravity(Gravity.CENTER_VERTICAL);
-            taskText.setMaxLines(2);
-            taskText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            taskText.setPadding(dp(14),0,dp(4),0);
-            LinearLayout.LayoutParams textParams=new LinearLayout.LayoutParams(
-                0,LinearLayout.LayoutParams.MATCH_PARENT,1f);
-            item.addView(taskText,textParams);
-
-            String emoji=task.optString("emoji",emojiFor(taskName));
-            TextView taskEmoji=text(emoji,20,0xFF263B32,false);
-            taskEmoji.setGravity(Gravity.CENTER);
-            item.addView(taskEmoji,new LinearLayout.LayoutParams(dp(34),dp(42)));
-
-            TextView more=text("⋯",22,0xFF71877A,true);
-            more.setGravity(Gravity.CENTER);
-            item.addView(more,new LinearLayout.LayoutParams(dp(36),dp(42)));
-            more.setOnClickListener(v->taskMenu(index));
-
-            item.setOnClickListener(v->{
+            final String emoji=task.optString("emoji",emojiFor(name));
+            TextView row=text((checked?"✓     ":"○     ")+emoji+"   "+name,
+                19,checked?0xFF829188:0xFF263B32,!checked);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12),dp(8),dp(12),dp(8));
+            row.setMinHeight(dp(64));
+            row.setBackgroundColor(Color.TRANSPARENT);
+            row.setVisibility(View.VISIBLE);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(68));
+            params.bottomMargin=dp(4);
+            list.addView(row,params);
+            row.setOnClickListener(v->{
                 try{
                     JSONArray fresh=tasks();
                     JSONObject t=fresh.getJSONObject(index);
-                    boolean now=!t.optBoolean("done",false);
-                    t.put("done",now);
-                    if(!t.has("emoji")) t.put("emoji",emojiFor(t.optString("text")));
+                    t.put("done",!t.optBoolean("done",false));
                     saveTasks(fresh);
                 }catch(Exception ignored){}
                 refresh();
                 if(allDone()){
                     cancelAlarm();
                     AlarmReceiver.nextMorning(this);
-                }else{
-                    scheduleNext();
-                }
+                }else scheduleNext();
             });
+            row.setOnLongClickListener(v->{taskMenu(index);return true;});
         }
         status.setText(allDone()?"✓  All done. Enjoy the rest of your day.":"I'll gently remind you in "+intervalLabel(interval())+".");
     }
