@@ -15,7 +15,7 @@ public class BootReceiver extends BroadcastReceiver {
         } else if (RoutineState.activationReached(context)) {
             // After reboot, resume the reminder cycle. The first-unlock
             // receiver separately handles a device that was locked at alarm time.
-            AlarmReceiver.scheduleNextReminder(context);
+            AlarmReceiver.resumeReminder(context);
         } else {
             AlarmReceiver.nextMorning(context);
         }
