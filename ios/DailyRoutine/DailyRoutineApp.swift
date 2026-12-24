@@ -77,6 +77,7 @@ final class RoutineStore: ObservableObject {
             habits = []
             persist()
         }
+        configureNotificationActions()
         rollDayIfNeeded()
     }
 
@@ -139,33 +140,62 @@ final class RoutineStore: ObservableObject {
         let c=Calendar.current.dateComponents([.hour,.minute],from:date)
         activationHour=c.hour ?? 8; activationMinute=c.minute ?? 0; persist()
     }
+    private func configureNotificationActions() {
+        let openChecklist = UNNotificationAction(
+            identifier: "OPEN_ROUTINE_CHECKLIST",
+            title: "Open checklist",
+            options: [.foreground]
+        )
+        let category = UNNotificationCategory(
+            identifier: "ROUTINE_CHECKLIST",
+            actions: [openChecklist],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    private func makeChecklistNotification(title: String, body: String) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.categoryIdentifier = "ROUTINE_CHECKLIST"
+        content.userInfo = ["destination": "checklist"]
+        content.interruptionLevel = .timeSensitive
+        return content
+    }
+
     func requestReminder(after minutes:Int? = nil) {
         let delay=minutes ?? interval
         let center=UNUserNotificationCenter.current()
-        center.requestAuthorization(options:[.alert,.sound,.badge]) { granted,_ in
+        center.requestAuthorization(options:[.alert,.sound,.badge,.timeSensitive]) { granted,_ in
             guard granted else{return}
-            let content=UNMutableNotificationContent()
-            content.title="A gentle reminder"
-            content.body="Your Daily Routine checklist is waiting."
-            content.sound = .default
+            let content=self.makeChecklistNotification(
+                title:"A gentle reminder",
+                body:"Your Daily Routine checklist is waiting. Tap to open it."
+            )
             let trigger=UNTimeIntervalNotificationTrigger(timeInterval:TimeInterval(max(60,delay*60)),repeats:true)
             let request=UNNotificationRequest(identifier:"routine.next",content:content,trigger:trigger)
             center.add(request)
         }
     }
-    func cancelReminder() { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:["routine.next"]) }
+    func cancelReminder() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:["routine.next"])
+    }
     func requestMorningNotification() {
-        let now=Calendar.current.dateComponents([.hour,.minute],from:Date())
-        var c=DateComponents(); c.hour=activationHour; c.minute=activationMinute
-        let cal=Calendar.current
-        let target=cal.date(from:c) ?? Date()
-        let next=target > Date() ? target : cal.date(byAdding:.day,value:1,to:target)!
-        let seconds=max(60,next.timeIntervalSinceNow)
-        let content=UNMutableNotificationContent(); content.title="Good morning"; content.body="Your Daily Routine checklist is ready."; content.sound = .default
-        UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound]) { granted,_ in
+        var components=DateComponents()
+        components.hour=activationHour
+        components.minute=activationMinute
+        let content=makeChecklistNotification(
+            title:"Good morning",
+            body:"Your Daily Routine checklist is ready. Tap to open it."
+        )
+        let center=UNUserNotificationCenter.current()
+        center.requestAuthorization(options:[.alert,.sound,.timeSensitive]) { granted,_ in
             guard granted else{return}
-            let trigger=UNTimeIntervalNotificationTrigger(timeInterval:seconds,repeats:false)
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"routine.morning",content:content,trigger:trigger))
+            let trigger=UNCalendarNotificationTrigger(dateMatching:components,repeats:true)
+            center.add(UNNotificationRequest(identifier:"routine.morning",content:content,trigger:trigger))
         }
     }
 }
