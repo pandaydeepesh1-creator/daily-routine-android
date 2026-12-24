@@ -17,6 +17,16 @@ public final class RoutineState {
         return c.getSharedPreferences("routine", Context.MODE_PRIVATE);
     }
 
+    // A routine day belongs to the morning on which its 8 AM cycle starts.
+    // Between midnight and morning activation, it still belongs to yesterday's cycle.
+    public static String todayKey(Context c) {
+        Calendar cycle = Calendar.getInstance();
+        int nowMinutes = cycle.get(Calendar.HOUR_OF_DAY) * 60 + cycle.get(Calendar.MINUTE);
+        if (nowMinutes < activationMinutes(c)) cycle.add(Calendar.DAY_OF_YEAR, -1);
+        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(cycle.getTime());
+    }
+
+    // Compatibility overload for legacy callers; app components should pass Context.
     public static String todayKey() {
         return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
     }
@@ -115,7 +125,7 @@ public final class RoutineState {
 
     public static void ensureToday(Context c) {
         SharedPreferences p = preferences(c);
-        String today = todayKey();
+        String today = todayKey(c);
         String previous = p.getString("day", "");
 
         if (!p.contains("permanent_tasks")) {
@@ -227,7 +237,7 @@ public final class RoutineState {
     }
 
     public static void processEndOfDay(Context c) {
-        if (pastDeadlineTime(c)) finishDay(c, todayKey());
+        if (pastDeadlineTime(c)) finishDay(c, todayKey(c));
     }
 
     public static boolean allDone(Context c) {
@@ -240,7 +250,7 @@ public final class RoutineState {
             if (!h.optBoolean("done", false)) return false;
         }
         JSONArray temporary = temporaryTasks(c);
-        String today = todayKey();
+        String today = todayKey(c);
         for (int i = 0; i < temporary.length(); i++) {
             JSONObject t = temporary.optJSONObject(i);
             if (t == null || !today.equals(t.optString("date", ""))) continue;
