@@ -315,12 +315,12 @@ public class MainActivity extends Activity {
         EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setHint("Emoji  ·  e.g. 🛒  📄  🌿");emoji.setTextSize(18);
         fields.addView(input);fields.addView(emoji);
         Calendar chosen=Calendar.getInstance();TextView dateButton=text("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()),15,themeAccentColor(theme),true);
-        dateButton.setPadding(0,dp(10),0,dp(10));dateButton.setOnClickListener(v->{new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);dateButton.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH)).show();});
+        dateButton.setPadding(0,dp(10),0,dp(10));dateButton.setOnClickListener(v->{DatePickerDialog picker=new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);dateButton.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH));picker.getDatePicker().setMinDate(System.currentTimeMillis()-1000L);picker.show();});
         fields.addView(dateButton);
         new AlertDialog.Builder(this).setTitle("Add temporary task").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Add",(d,w)->{
             String value=input.getText().toString().trim();if(value.isEmpty())return;String symbol=emoji.getText().toString().trim();if(symbol.isEmpty())symbol=emojiFor(value);
-            JSONArray a=temporaryTasks();JSONObject t=new JSONObject();try{t.put("id",UUID.randomUUID().toString());t.put("text",value);t.put("emoji",symbol);t.put("done",false);t.put("date",new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime()));t.put("needs_decision",false);a.put(t);}catch(Exception ignored){}
-            saveTemporaryTasks(a);refresh();
+            JSONArray a=temporaryTasks();JSONObject t=new JSONObject();try{t.put("id",UUID.randomUUID().toString());t.put("text",value);t.put("emoji",symbol);t.put("done",false);t.put("date",new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime()));String scheduled=new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime());t.put("needs_decision",afterNine()&&scheduled.compareTo(today())<=0);a.put(t);}catch(Exception ignored){}
+            saveTemporaryTasks(a);refresh();promptPendingTemporaryTasks();
         }).show();
     }
     void temporaryTaskMenu(int index){
@@ -334,7 +334,7 @@ public class MainActivity extends Activity {
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(old.optString("text"));EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setText(old.optString("emoji","✨"));
         Calendar chosen=Calendar.getInstance();try{chosen.setTime(new SimpleDateFormat("yyyyMMdd",Locale.US).parse(old.optString("date",today())));}catch(Exception ignored){}
         TextView date=text("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()),15,themeAccentColor(theme),true);date.setPadding(0,dp(10),0,dp(10));
-        date.setOnClickListener(v->new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);date.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH)).show());
+        date.setOnClickListener(v->{DatePickerDialog picker=new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);date.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH));picker.getDatePicker().setMinDate(System.currentTimeMillis()-1000L);picker.show();});
         fields.addView(name);fields.addView(emoji);fields.addView(date);
         new AlertDialog.Builder(this).setTitle("Edit temporary task").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{old.put("text",name.getText().toString().trim());old.put("emoji",emoji.getText().toString().trim().isEmpty()?emojiFor(name.getText().toString()):emoji.getText().toString().trim());old.put("date",new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime()));old.put("needs_decision",false);old.put("done",false);}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}).show();
     }
