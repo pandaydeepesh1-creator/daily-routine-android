@@ -15,25 +15,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Prepare permanent signing key
-        env:
-          SIGNING_BUNDLE: ${{ secrets.DAILY_ROUTINE_SIGNING_BUNDLE }}
-        run: |
-          test -n "$SIGNING_BUNDLE" || (echo "Missing DAILY_ROUTINE_SIGNING_BUNDLE repository secret" && exit 1)
-          python3 - <<'PY'
-          import os, base64, json
-          data=json.loads(base64.b64decode(os.environ["SIGNING_BUNDLE"]))
-          with open("app/release-key.jks","wb") as f: f.write(base64.b64decode(data["keystore"]))
-          with open(os.environ["GITHUB_ENV"],"a") as f:
-              f.write("KEYSTORE_PATH="+os.path.abspath("app/release-key.jks")+"\n")
-              f.write("KEYSTORE_PASSWORD="+data["store_password"]+"\n")
-              f.write("KEY_ALIAS="+data["key_alias"]+"\n")
-              f.write("KEY_PASSWORD="+data["key_password"]+"\n")
-          PY
-      - name: Build signed release APK
-        run: gradle assembleRelease
+      - name: Build debug APK
+        run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: Daily-Routine-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
