@@ -96,6 +96,9 @@ public class AlarmReceiver extends BroadcastReceiver {
             return false;
         }
         RoutineOverlayService.launch(context);
+        RoutineState.preferences(context).edit()
+            .putString("unlock_notice_day", RoutineState.todayKey())
+            .putBoolean("reminder_pending_unlock", false).apply();
         return true;
 
 
