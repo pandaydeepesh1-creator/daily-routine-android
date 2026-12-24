@@ -137,7 +137,10 @@ final class RoutineStore: ObservableObject {
         if let i = habits.firstIndex(where: { $0.id == task.id }) {
             let j = i + offset; guard habits.indices.contains(j) else { return }; habits.swapAt(i, j)
         } else if let i = temporary.firstIndex(where: { $0.id == task.id }) {
-            let j = i + offset; guard temporary.indices.contains(j) else { return }; temporary.swapAt(i, j)
+            let peers = temporary.indices.filter { temporary[$0].date == task.date }
+            guard let position = peers.firstIndex(of: i) else { return }
+            let target = position + offset; guard peers.indices.contains(target) else { return }
+            temporary.swapAt(i, peers[target])
         }
         persist()
     }
@@ -170,6 +173,7 @@ final class RoutineStore: ObservableObject {
     func processDeadlineIfNeeded() {
         var c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         c.hour = deadlineHour; c.minute = deadlineMinute
+        if deadlineHour == 0 && deadlineMinute == 0 { c.day = (c.day ?? 1) + 1 }
         guard let cutoff = Calendar.current.date(from: c), Date() >= cutoff else { return }
         guard defaults.string(forKey: "routine.deadlineProcessed") != today else { return }
         let record = HabitDay(date: today, completed: habits.filter(\.done).map(\.title), missed: habits.filter { !$0.done }.map(\.title))
@@ -222,6 +226,7 @@ final class RoutineStore: ObservableObject {
                 let now = Date()
                 var dc = Calendar.current.dateComponents([.year, .month, .day], from: now)
                 dc.hour = self.deadlineHour; dc.minute = self.deadlineMinute
+                if self.deadlineHour == 0 && self.deadlineMinute == 0 { dc.day = (dc.day ?? 1) + 1 }
                 guard let cutoff = Calendar.current.date(from: dc), cutoff > now else { return }
                 let minutes = max(1, delay)
                 var next = now.addingTimeInterval(TimeInterval(minutes * 60))
@@ -260,6 +265,8 @@ final class RoutineStore: ObservableObject {
 
 struct ContentView: View {
     @EnvironmentObject var store: RoutineStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var rescheduleDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
     @State private var newTitle = ""
     @State private var newTemporary = ""
     @State private var showAddHabit = false
@@ -388,6 +395,34 @@ struct ContentView: View {
         .onAppear {
             store.rollDayIfNeeded(); store.processDeadlineIfNeeded(); store.requestMorningNotification()
             if let old = store.temporary.first(where: { $0.needsDecision }) { showOldTask = old }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                store.rollDayIfNeeded(); store.processDeadlineIfNeeded()
+                if showOldTask == nil, let old = store.temporary.first(where: { $0.needsDecision }) { showOldTask = old }
+            }
+        }
+        .sheet(item: $showOldTask) { task in
+            NavigationStack {
+                Form {
+                    Section("Unfinished temporary task") {
+                        Text(task.title).font(.headline)
+                        Text("This task was not completed by your daily reminder deadline. You can delete it or choose another date.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    DatePicker("Schedule for", selection: $rescheduleDate, in: Date()..., displayedComponents: .date)
+                    Button("Schedule for selected date") {
+                        store.resolveOldTask(task, keep: true, date: rescheduleDate)
+                        showOldTask = store.temporary.first(where: { $0.needsDecision && $0.id != task.id })
+                    }
+                    Button("Delete task", role: .destructive) {
+                        store.resolveOldTask(task, keep: false, date: nil)
+                        showOldTask = store.temporary.first(where: { $0.needsDecision })
+                    }
+                }
+                .navigationTitle("Review task")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Later") { showOldTask = nil } } }
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 
