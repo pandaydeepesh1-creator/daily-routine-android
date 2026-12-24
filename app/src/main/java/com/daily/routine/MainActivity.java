@@ -86,13 +86,13 @@ public class MainActivity extends Activity {
         Button activation=smallButton("◷   Morning starts at  "+activationLabel()+"   ·  Change");activation.setTextColor(0xFF48695B);activation.setBackground(shape(0x44FFFFFF,28));activation.setOnClickListener(v->chooseActivationTime());
         LinearLayout.LayoutParams ahp=new LinearLayout.LayoutParams(-2,40);ahp.topMargin=7;header.addView(activation,ahp);
         LinearLayout.LayoutParams thp=new LinearLayout.LayoutParams(-2,42);thp.topMargin=15;header.addView(themeBtn,thp);root.addView(header);
-        LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,10,2,8);
-        LinearLayout sectionHead=new LinearLayout(this);sectionHead.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,10,2,8);section.setBackgroundColor(Color.TRANSPARENT);section.setVisibility(View.VISIBLE);
+        LinearLayout sectionHead=new LinearLayout(this);sectionHead.setGravity(Gravity.CENTER_VERTICAL);sectionHead.setBackgroundColor(Color.TRANSPARENT);
         TextView label=text("YOUR DAILY PROMISES",11,0xFF708278,true);sectionHead.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         progress=text("0 / 3",12,0xFF5F7C6D,true);sectionHead.addView(progress);section.addView(sectionHead);
         View line=new View(this);line.setBackground(shape(0x557A9A86,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,3);lp.topMargin=10;lp.bottomMargin=18;section.addView(line);
-        list=new LinearLayout(this);list.setOrientation(1);section.addView(list);
-        LinearLayout addRow=new LinearLayout(this);addRow.setGravity(Gravity.CENTER_VERTICAL);addRow.setPadding(8,8,8,8);
+        list=new LinearLayout(this);list.setOrientation(1);list.setVisibility(View.VISIBLE);list.setBackgroundColor(Color.TRANSPARENT);list.setMinimumHeight(1);section.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout addRow=new LinearLayout(this);addRow.setOrientation(0);addRow.setGravity(Gravity.CENTER_VERTICAL);addRow.setBackgroundColor(Color.TRANSPARENT);addRow.setPadding(8,8,8,8);
         TextView plus=text("+",27,0xFF547665,false);plus.setGravity(Gravity.CENTER);plus.setBackground(shape(0xCCFFFFFF,100));addRow.addView(plus,new LinearLayout.LayoutParams(48,48));
         TextView addLabel=text("Add a habit",15,0xFF547665,true);LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);alp.leftMargin=13;addRow.addView(addLabel,alp);
         addRow.setOnClickListener(v->editTask(-1));addRow.setFocusable(true);LinearLayout.LayoutParams arp=new LinearLayout.LayoutParams(-1,-2);arp.topMargin=7;section.addView(addRow,arp);root.addView(section);
@@ -118,9 +118,9 @@ public class MainActivity extends Activity {
         list.removeAllViews();JSONArray a=tasks();int done=completed();progress.setText(done+" / "+a.length()+" complete");
         for(int i=0;i<a.length();i++){
             JSONObject task=a.optJSONObject(i);final int index=i;boolean checked=task.optBoolean("done",false);
-            LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(5,10,5,10);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=13;list.addView(item,ip);
+            LinearLayout item=new LinearLayout(this);item.setOrientation(0);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(5,10,5,10);item.setBackgroundColor(Color.TRANSPARENT);item.setVisibility(View.VISIBLE);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=13;list.addView(item,ip);
             TextView check=text(checked?"✓":"",25,0xFFFFFFFF,true);check.setGravity(Gravity.CENTER);check.setBackground(circle(checked?0xFF739B83:0x00FFFFFF,checked?0xFF739B83:0xFF82998D));item.addView(check,new LinearLayout.LayoutParams(42,42));
-            TextView taskText=text(task.optString("text"),18,checked?0xFF829188:0xFF263B32,!checked);taskText.setGravity(Gravity.CENTER_VERTICAL);taskText.setPadding(15,0,4,0);
+            TextView taskText=text(task.optString("text"),18,checked?0xFF829188:0xFF263B32,!checked);taskText.setVisibility(View.VISIBLE);taskText.setGravity(Gravity.CENTER_VERTICAL);taskText.setPadding(15,0,4,0);
             String emoji=task.optString("emoji",emojiFor(task.optString("text")));TextView taskEmoji=text(emoji,20,0xFF263B32,false);
             LinearLayout words=new LinearLayout(this);words.setGravity(Gravity.CENTER_VERTICAL);words.addView(taskText,new LinearLayout.LayoutParams(0,-2,1));words.addView(taskEmoji);item.addView(words,new LinearLayout.LayoutParams(0,-2,1));
             TextView more=text("⋯",22,0xFF71877A,true);more.setGravity(Gravity.CENTER);item.addView(more,new LinearLayout.LayoutParams(36,42));more.setOnClickListener(v->taskMenu(index));
