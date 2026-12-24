@@ -31,7 +31,28 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("routine",0);
         ensureToday(); ensureTasks(); createChannel(); buildUi();
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},10);
+        if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)) {
+            new AlertDialog.Builder(this)
+                .setTitle("Allow full-screen checklist")
+                .setMessage("Daily Routine needs permission to display your checklist over other apps when morning activation or a reminder is due. It will not read or control other apps.")
+                .setNegativeButton("Not now",null)
+                .setPositiveButton("Allow", (d,w)->{
+                    Intent permission=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()));
+                    startActivity(permission);
+                }).show();
+        }
         if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        if(prefs==null) return;
+        if(Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
+            && activationReached() && !allDone()
+            && !RoutineState.todayKey().equals(prefs.getString("unlock_notice_day",""))){
+            RoutineOverlayService.launch(this);
+            prefs.edit().putString("unlock_notice_day",RoutineState.todayKey()).apply();
+        }
     }
 
     void ensureToday(){ RoutineState.ensureToday(this); }
