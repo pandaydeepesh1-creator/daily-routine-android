@@ -4,8 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
-import android.os.IBinder;
+import android.os.*;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -49,9 +48,9 @@ public class RoutineOverlayService extends Service {
         RoutineState.processEndOfDay(this);
         if(RoutineState.afterDeadline(this) || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
-        boolean alreadyVisible=overlay!=null;
         showOverlay();
-        if(!alreadyVisible && overlay!=null) vibrateForChecklist();
+        // Every service start represents a fresh checklist reminder, even if the overlay is already visible.
+        vibrateForChecklist();
         return START_NOT_STICKY;
     }
 
