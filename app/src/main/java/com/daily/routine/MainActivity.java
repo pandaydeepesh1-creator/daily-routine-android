@@ -77,6 +77,25 @@ public class MainActivity extends Activity {
     GradientDrawable circle(int fill,int stroke){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(fill);d.setStroke(dp(2),stroke);return d;}
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
+    void applySystemBarInsets(){
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            );
+            root.setOnApplyWindowInsetsListener((view,insets)->{
+                android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                view.setPadding(dp(18),bars.top+dp(8),dp(18),bars.bottom+dp(12));
+                return insets;
+            });
+        }else{
+            root.setFitsSystemWindows(true);
+            root.setPadding(dp(18),dp(12),dp(18),dp(12));
+        }
+    }
+
     void buildUi(){
         theme=prefs.getInt("theme",0);
         root=new LinearLayout(this);
@@ -84,6 +103,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(18),dp(8),dp(18),dp(12));
         root.setBackground(new ThemeBackground(theme));
         root.setClipToPadding(false);
+        applySystemBarInsets();
 
         LinearLayout header=new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
