@@ -243,6 +243,17 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
 
+        // Coordinate with the active-screen timer so the same reminder is never shown twice.
+        long scheduledAt = RoutineState.nextReminderMillis(c);
+        long deliveredAt = RoutineState.preferences(c).getLong("reminder_delivery_at", 0L);
+        long now = System.currentTimeMillis();
+        if (scheduledAt <= 0L && deliveredAt > 0L && now - deliveredAt < 120000L) {
+            return; // The foreground timer already displayed this reminder.
+        }
+        if (scheduledAt > 0L) {
+            RoutineState.preferences(c).edit().putLong("reminder_delivery_at", scheduledAt).apply();
+        }
+
         // The shared countdown has now expired. Clear it before showing or deferring the reminder.
         RoutineState.setNextReminderMillis(c, 0L);
         KeyguardManager keyguard = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
