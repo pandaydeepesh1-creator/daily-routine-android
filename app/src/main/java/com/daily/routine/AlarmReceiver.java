@@ -98,31 +98,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         RoutineOverlayService.launch(context);
         return true;
 
-        Intent open = new Intent(context, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent content = PendingIntent.getActivity(context, 2, open,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(context, CHANNEL_ID)
-            : new Notification.Builder(context);
-        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Daily Routine")
-            .setContentText("Your checklist is waiting. Complete your remaining habits.")
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setPriority(Notification.PRIORITY_MAX)
-            .setContentIntent(content)
-            .setAutoCancel(true);
-
-        boolean fullScreenAllowed = true;
-        if (Build.VERSION.SDK_INT >= 34) {
-            fullScreenAllowed = manager.canUseFullScreenIntent();
-        }
-        if (fullScreenAllowed) builder.setFullScreenIntent(content, true);
-
-        manager.notify(NOTIFICATION_ID, builder.build());
-        scheduleNextReminder(context);
-        return true;
     }
 
     private static void createChannel(Context context) {
