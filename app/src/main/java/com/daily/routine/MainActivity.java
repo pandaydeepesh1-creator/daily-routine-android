@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -71,13 +72,14 @@ public class MainActivity extends Activity {
     }
     void cancelAlarm(){((AlarmManager)getSystemService(ALARM_SERVICE)).cancel(alarmPending());}
 
+    int themePaperColor(int t){return t==1?0xFFE7F1F5:t==2?0xFFF0EAF5:t==3?0xFFE5EEE5:0xFFF3E8D8;}
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
         theme=prefs.getInt("theme",0);
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(22,18,22,22);
-        root.setBackground(new ThemeBackground(theme));
-        root.setOnApplyWindowInsetsListener((v,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();v.setPadding(22,18+top,22,22+bottom);return insets;});
+        root.setBackgroundColor(themePaperColor(theme));
+        root.setClipChildren(false); root.setClipToPadding(false);
         LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setGravity(Gravity.CENTER_HORIZONTAL);header.setPadding(4,18,4,18);
         TextView eyebrow=text("A LITTLE SPACE FOR YOURSELF  •  "+new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()),10,0xFF668174,true);eyebrow.setGravity(Gravity.CENTER);header.addView(eyebrow);
         TextView title=text("Create your daily\nhabits & goals.",31,0xFF263B32,false);title.setGravity(Gravity.CENTER);title.setLineSpacing(3,1.0f);title.setPadding(0,18,0,8);header.addView(title);
@@ -91,7 +93,7 @@ public class MainActivity extends Activity {
         TextView label=text("YOUR DAILY PROMISES",11,0xFF708278,true);sectionHead.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         progress=text("0 / 3",12,0xFF5F7C6D,true);sectionHead.addView(progress);section.addView(sectionHead);
         View line=new View(this);line.setBackground(shape(0x557A9A86,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,3);lp.topMargin=10;lp.bottomMargin=18;section.addView(line);
-        list=new LinearLayout(this);list.setOrientation(1);list.setVisibility(View.VISIBLE);list.setBackgroundColor(Color.TRANSPARENT);list.setMinimumHeight(1);section.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        list=new LinearLayout(this);list.setOrientation(1);list.setVisibility(View.VISIBLE);list.setBackground(new ColorDrawable(Color.TRANSPARENT));list.setMinimumHeight(0);list.setClipChildren(false);section.addView(list,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout addRow=new LinearLayout(this);addRow.setOrientation(0);addRow.setGravity(Gravity.CENTER_VERTICAL);addRow.setBackgroundColor(Color.TRANSPARENT);addRow.setPadding(8,8,8,8);
         TextView plus=text("+",27,0xFF547665,false);plus.setGravity(Gravity.CENTER);plus.setBackground(shape(0xCCFFFFFF,100));addRow.addView(plus,new LinearLayout.LayoutParams(48,48));
         TextView addLabel=text("Add a habit",15,0xFF547665,true);LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);alp.leftMargin=13;addRow.addView(addLabel,alp);
@@ -190,7 +192,7 @@ public class MainActivity extends Activity {
                 JSONObject backup=new JSONObject(raw.toString());if(!"daily-routine-backup-v1".equals(backup.optString("format")))throw new Exception("Unsupported backup file");
                 JSONArray restored=backup.getJSONArray("tasks");for(int n=0;n<restored.length();n++){JSONObject t=restored.getJSONObject(n);if(!t.has("text"))throw new Exception("Invalid task data");if(!t.has("id"))t.put("id",UUID.randomUUID().toString());}
                 prefs.edit().putString("tasks",restored.toString()).putInt("interval_minutes",Math.max(5,Math.min(360,backup.optInt("interval_minutes",60)))).putInt("theme",Math.max(0,Math.min(3,backup.optInt("theme",0)))).apply();
-                theme=prefs.getInt("theme",0);root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{palettes[theme][0],palettes[theme][1]}));refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
+                theme=prefs.getInt("theme",0);root.setBackgroundColor(themePaperColor(theme));refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
                 Toast.makeText(this,"Backup restored.",Toast.LENGTH_LONG).show();
             }
         }catch(Exception e){Toast.makeText(this,"Could not use that backup file: "+e.getMessage(),Toast.LENGTH_LONG).show();}
