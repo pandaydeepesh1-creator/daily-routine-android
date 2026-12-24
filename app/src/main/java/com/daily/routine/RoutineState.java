@@ -43,6 +43,8 @@ public final class RoutineState {
                 .putString("tasks", tasks.toString())
                 .putString("day", today)
                 .putString("unlock_notice_day", "")
+                .putLong("next_reminder_at", 0L)
+                .putBoolean("reminder_pending_unlock", false)
                 .apply();
         } catch (Exception ignored) {
             // Preserve the malformed payload for diagnosis; the UI's normal
