@@ -106,6 +106,12 @@ public class MainActivity extends Activity {
     int activationMinute(){return prefs.getInt("activation_minute",0);}
     boolean activationReached(){Calendar c=Calendar.getInstance();return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE)>=activationHour()*60+activationMinute();}
     String activationLabel(){return String.format(Locale.getDefault(),"%02d:%02d %s",((activationHour()+11)%12)+1,activationMinute(),activationHour()<12?"AM":"PM");}
+    void toggleVibration(){
+        boolean enabled=!prefs.getBoolean("vibration_enabled",true);
+        prefs.edit().putBoolean("vibration_enabled",enabled).apply();
+        Toast.makeText(this,enabled?"Checklist vibration turned on.":"Checklist vibration turned off.",Toast.LENGTH_SHORT).show();
+        buildUi();
+    }
     void chooseActivationTime(){Calendar c=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{prefs.edit().putInt("activation_hour",hour).putInt("activation_minute",minute).apply();cancelAlarm();if(activationReached()&&!allDone())scheduleNext();else AlarmReceiver.nextMorning(this);buildUi();},activationHour(),activationMinute(),false).show();}
     void requestExactAlarmAccessIfNeeded(){
         if(Build.VERSION.SDK_INT<31||!Settings.canDrawOverlays(this))return;
@@ -216,6 +222,16 @@ public class MainActivity extends Activity {
         activation.setFocusable(true);
         activation.setOnClickListener(v->chooseActivationTime());
         activation.setContentDescription("Morning starts from "+activationLabel()+". Change activation time.");
+        TextView vibrationBtn=text("Vibration\n"+(prefs.getBoolean("vibration_enabled",true)?"ON":"OFF"),12,themeInkColor(theme),true);
+        vibrationBtn.setGravity(Gravity.CENTER);
+        vibrationBtn.setIncludeFontPadding(false);
+        vibrationBtn.setPadding(dp(8),dp(8),dp(8),dp(8));
+        vibrationBtn.setBackground(shape(0xCCFFFFFF,dp(28)));
+        vibrationBtn.setMinHeight(dp(56));
+        vibrationBtn.setClickable(true);
+        vibrationBtn.setFocusable(true);
+        vibrationBtn.setOnClickListener(v->toggleVibration());
+        vibrationBtn.setContentDescription("Full-screen checklist vibration "+(prefs.getBoolean("vibration_enabled",true)?"on":"off")+". Toggle vibration.");
         TextView themeBtn=text("✦  "+themeNames[Math.max(0,Math.min(3,theme))],13,themeInkColor(theme),true);
         themeBtn.setGravity(Gravity.CENTER);
         themeBtn.setIncludeFontPadding(false);
@@ -228,6 +244,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams settingParams=new LinearLayout.LayoutParams(0,dp(56),1);
         settingParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(activation,settingParams);
+        LinearLayout.LayoutParams vibrationParams=new LinearLayout.LayoutParams(0,dp(56),1);
+        vibrationParams.setMargins(dp(3),dp(5),dp(3),0);
+        settings.addView(vibrationBtn,vibrationParams);
         LinearLayout.LayoutParams themeParams=new LinearLayout.LayoutParams(0,dp(56),1);
         themeParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(themeBtn,themeParams);
