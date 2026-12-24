@@ -62,7 +62,16 @@ public final class RoutineState {
         return end.getTimeInMillis();
     }
 
+    // True whenever the current clock time is outside today's active routine
+    // window: before morning activation or at/after the daily reminder deadline.
     public static boolean afterDeadline(Context c) {
+        return pastDeadlineTime(c) || !activationReached(c);
+    }
+
+    // This checks only the configured end time. Keep it separate from
+    // afterDeadline(), because the pre-activation overnight period belongs
+    // to the next morning and must not prematurely finish that new day.
+    public static boolean pastDeadlineTime(Context c) {
         return System.currentTimeMillis() >= deadlineMillisForToday(c);
     }
 
@@ -205,7 +214,7 @@ public final class RoutineState {
     }
 
     public static void processEndOfDay(Context c) {
-        if (afterDeadline(c)) finishDay(c, todayKey());
+        if (pastDeadlineTime(c)) finishDay(c, todayKey());
     }
 
     public static boolean allDone(Context c) {
