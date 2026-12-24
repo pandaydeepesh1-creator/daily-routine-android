@@ -70,7 +70,8 @@ public class MainActivity extends Activity {
     TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     void buildUi(){
         theme=prefs.getInt("theme",0);
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(18,14,18,14);root.setFitsSystemWindows(true);
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(18,14,18,14);
+        root.setOnApplyWindowInsetsListener((v,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();v.setPadding(18,14+top,18,14+bottom);return insets;});
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{palettes[theme][0],palettes[theme][1]});root.setBackground(bg);
         LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setPadding(4,8,4,18);
         TextView top=text("YOUR DAY, YOUR PACE",12,0xFFDCEAF5,true);header.addView(top);
@@ -87,7 +88,7 @@ public class MainActivity extends Activity {
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF28A879));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE6EDF2));bar.setTag("progress");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,8);bp.topMargin=12;bp.bottomMargin=10;card.addView(bar,bp);
         list=new LinearLayout(this);list.setOrientation(1);card.addView(list);
         Button add=actionButton("+   Add a task",0xFFE8F2F8,0xFF24536B);add.setOnClickListener(v->editTask(-1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,52);ap.topMargin=14;card.addView(add,ap);
-        root.addView(card,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(card,new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(1);bottom.setPadding(2,16,2,0);
         TextView remind=text("REMIND ME AGAIN AFTER",11,0xFFE1ECF4,true);bottom.addView(remind);
@@ -102,7 +103,7 @@ public class MainActivity extends Activity {
         Button backup=actionButton("Backup / restore",0x33FFFFFF,0xFFFFFFFF);backup.setTextSize(12);backup.setOnClickListener(v->backupMenu());
         LinearLayout.LayoutParams toolp=new LinearLayout.LayoutParams(0,48,1);toolp.setMargins(3,0,3,0);toolsRow.addView(report,toolp);toolsRow.addView(backup,toolp);bottom.addView(toolsRow);
         root.addView(bottom);
-        setContentView(root);refresh();
+        ScrollView page=new ScrollView(this);page.setFillViewport(true);page.setClipToPadding(false);page.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(page);refresh();
     }
     Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(0xFFFFFFFF);b.setBackground(shape(0x33FFFFFF,30));return b;}
     Button actionButton(String s,int bg,int fg){Button b=new Button(this);b.setText(s);b.setTextSize(15);b.setAllCaps(false);b.setTypeface(null,1);b.setTextColor(fg);b.setBackground(shape(bg,18));return b;}
