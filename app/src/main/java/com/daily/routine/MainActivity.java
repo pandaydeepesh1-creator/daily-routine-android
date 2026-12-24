@@ -244,8 +244,11 @@ public class MainActivity extends Activity {
         ThemeBackground(int t){theme=t;}
         @Override public void draw(Canvas c){
             Rect b=getBounds();float w=b.width(),h=b.height();
-            int paper=theme==1?0xFFE7F1F5:theme==2?0xFFF0EAF5:theme==3?0xFFE5EEE5:0xFFF3E8D8;
+            int paper=theme==1?0xFFEAF3F7:theme==2?0xFFF2ECF8:theme==3?0xFFE8F0E5:0xFFF5EBDD;
             c.drawColor(paper);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x22FFFFFF);
+            c.drawCircle(w*.94f,h*.10f,w*.19f,p);
             if(theme==0||theme==3){
                 p.setColor(theme==0?0xFFD9E7D8:0xFFC8DCCB);p.setStrokeWidth(3);p.setStyle(Paint.Style.STROKE);
                 Path stem=new Path();stem.moveTo(w*.08f,h*1.03f);stem.quadTo(w*.20f,h*.86f,w*.30f,h*.72f);c.drawPath(stem,p);
