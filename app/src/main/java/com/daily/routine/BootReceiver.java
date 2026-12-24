@@ -1,12 +1,23 @@
 package com.daily.routine;
-import android.content.*;
-import java.util.*;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
 
 public class BootReceiver extends BroadcastReceiver {
- @Override public void onReceive(Context c,Intent i){
-   if(!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))return;
-   java.util.Calendar now=Calendar.getInstance();
-   if(AlarmReceiver.activationReached(c.getSharedPreferences("routine",0)) && !AlarmReceiver.allDone(c.getSharedPreferences("routine",0)))AlarmReceiver.show(c);
-   else AlarmReceiver.nextMorning(c);
- }
+    @Override public void onReceive(Context context, Intent intent) {
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+
+        RoutineState.ensureToday(context);
+        if (RoutineState.allDone(context)) {
+            AlarmReceiver.cancel(context);
+            AlarmReceiver.nextMorning(context);
+        } else if (RoutineState.activationReached(context)) {
+            // After reboot, resume the reminder cycle. The first-unlock
+            // receiver separately handles a device that was locked at alarm time.
+            AlarmReceiver.scheduleNextReminder(context);
+        } else {
+            AlarmReceiver.nextMorning(context);
+        }
+    }
 }
