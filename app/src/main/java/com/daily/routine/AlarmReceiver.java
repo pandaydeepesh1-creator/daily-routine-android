@@ -91,13 +91,12 @@ public class AlarmReceiver extends BroadcastReceiver {
             return false;
         }
 
-        createChannel(context);
-        NotificationManager manager =
-            (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null || !manager.areNotificationsEnabled()) {
-            scheduleNextReminder(context);
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(context)) {
+            // The app must be granted overlay permission once from its own settings screen.
             return false;
         }
+        RoutineOverlayService.launch(context);
+        return true;
 
         Intent open = new Intent(context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -152,8 +151,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             RoutineState.preferences(context).edit()
                 .putBoolean("reminder_pending_unlock", true).apply();
-            // Defer the visible reminder until the user next unlocks the phone.
-            scheduleNextReminder(context);
+            // Keep the due reminder pending until the first unlock.
             return;
         }
         show(context);
