@@ -48,7 +48,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(prefs==null) return;
-        ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this); promptPendingTemporaryTasks();
+        ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
+        refresh();
+        promptPendingTemporaryTasks();
         if(!RoutineState.afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
             && activationReached() && !allDone()
             && !RoutineState.todayKey().equals(prefs.getString("unlock_notice_day",""))){
@@ -308,7 +310,7 @@ public class MainActivity extends Activity {
                 if(actions.getChildCount()>0&&actions.getChildAt(0) instanceof Button){
                     Button primary=(Button)actions.getChildAt(0);
                     primary.setText(afterNine()?"No more reminders today":(!has?"Add a task first":(allDone()?"All tasks completed · Close":"Remind me after "+intervalLabel(interval()))));
-                    primary.setEnabled(canContinue);primary.setAlpha(canContinue?1f:0.55f);
+                    primary.setEnabled(canContinue);primary.setAlpha(allDone()?0.68f:(canContinue?1f:0.55f));
                 }
                 if(actions.getChildCount()>1&&actions.getChildAt(1) instanceof Button){
                     Button change=(Button)actions.getChildAt(1);
