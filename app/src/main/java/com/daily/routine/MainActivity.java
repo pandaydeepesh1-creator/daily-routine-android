@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("routine",0);
         ensureToday(); ensureTasks(); createChannel(); buildUi();
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},10);
-        if(allDone()) AlarmReceiver.nextMorning(this); else scheduleNext();
+        if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else scheduleNext();
     }
 
     void ensureToday(){
@@ -56,7 +56,12 @@ public class MainActivity extends Activity {
     boolean allDone(){JSONArray a=tasks();if(a.length()==0)return true;for(int i=0;i<a.length();i++)if(!a.optJSONObject(i).optBoolean("done",false))return false;return true;}
     int completed(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optBoolean("done",false))n++;return n;}
     int interval(){return prefs.getInt("interval_minutes",60);}
-    void scheduleNext(){if(!allDone())setAlarm(System.currentTimeMillis()+interval()*60*1000L);}
+    int activationHour(){return prefs.getInt("activation_hour",8);}
+    int activationMinute(){return prefs.getInt("activation_minute",0);}
+    boolean activationReached(){Calendar c=Calendar.getInstance();return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE)>=activationHour()*60+activationMinute();}
+    String activationLabel(){return String.format(Locale.getDefault(),"%02d:%02d %s",((activationHour()+11)%12)+1,activationMinute(),activationHour()<12?"AM":"PM");}
+    void chooseActivationTime(){Calendar c=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{prefs.edit().putInt("activation_hour",hour).putInt("activation_minute",minute).apply();cancelAlarm();if(activationReached()&&!allDone())scheduleNext();else AlarmReceiver.nextMorning(this);buildUi();},activationHour(),activationMinute(),false).show();}
+    void scheduleNext(){if(!allDone()&&activationReached())setAlarm(System.currentTimeMillis()+interval()*60*1000L);else if(!allDone())AlarmReceiver.nextMorning(this);}
     PendingIntent alarmPending(){Intent i=new Intent(this,AlarmReceiver.class);return PendingIntent.getBroadcast(this,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     void setAlarm(long when){
         AlarmManager am=(AlarmManager)getSystemService(ALARM_SERVICE);
@@ -78,6 +83,8 @@ public class MainActivity extends Activity {
         TextView title=text("Create your daily\nhabits & goals.",31,0xFF263B32,false);title.setGravity(Gravity.CENTER);title.setLineSpacing(3,1.0f);title.setPadding(0,18,0,8);header.addView(title);
         TextView subtitle=text("Small promises. Beautifully kept.",15,0xFF64776D,false);subtitle.setGravity(Gravity.CENTER);header.addView(subtitle);
         Button themeBtn=smallButton("✦   "+new String[]{"Botanical","Sky","Lavender","Forest"}[Math.max(0,Math.min(3,theme))]+" theme  ·  Change");themeBtn.setTextColor(0xFF48695B);themeBtn.setBackground(shape(0x44FFFFFF,28));themeBtn.setOnClickListener(v->chooseTheme());
+        Button activation=smallButton("◷   Morning starts at  "+activationLabel()+"   ·  Change");activation.setTextColor(0xFF48695B);activation.setBackground(shape(0x44FFFFFF,28));activation.setOnClickListener(v->chooseActivationTime());
+        LinearLayout.LayoutParams ahp=new LinearLayout.LayoutParams(-2,40);ahp.topMargin=7;header.addView(activation,ahp);
         LinearLayout.LayoutParams thp=new LinearLayout.LayoutParams(-2,42);thp.topMargin=15;header.addView(themeBtn,thp);root.addView(header);
         LinearLayout section=new LinearLayout(this);section.setOrientation(1);section.setPadding(2,10,2,8);
         LinearLayout sectionHead=new LinearLayout(this);sectionHead.setGravity(Gravity.CENTER_VERTICAL);
