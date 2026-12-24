@@ -225,7 +225,7 @@ public final class RoutineState {
             total++;
             if (!t.optBoolean("done", false)) return false;
         }
-        return total == 0 || total > 0;
+        return total > 0;
     }
 
     public static int completedActivities(Context c) {
