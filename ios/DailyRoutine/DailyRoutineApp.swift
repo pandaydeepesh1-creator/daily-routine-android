@@ -169,12 +169,12 @@ final class RoutineStore: ObservableObject {
     func requestReminder(after minutes:Int? = nil) {
         let delay=minutes ?? interval
         let center=UNUserNotificationCenter.current()
+        let content=makeChecklistNotification(
+            title:"A gentle reminder",
+            body:"Your Daily Routine checklist is waiting. Tap to open it."
+        )
         center.requestAuthorization(options:[.alert,.sound,.badge,.timeSensitive]) { granted,_ in
             guard granted else{return}
-            let content=self.makeChecklistNotification(
-                title:"A gentle reminder",
-                body:"Your Daily Routine checklist is waiting. Tap to open it."
-            )
             let trigger=UNTimeIntervalNotificationTrigger(timeInterval:TimeInterval(max(60,delay*60)),repeats:true)
             let request=UNNotificationRequest(identifier:"routine.next",content:content,trigger:trigger)
             center.add(request)
