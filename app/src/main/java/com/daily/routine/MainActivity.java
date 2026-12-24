@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
             saveTasks(kept);prefs.edit().putBoolean("starter_habits_removed_v1",true).apply();
         }
     }
-    void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
+    void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);o.put("created_on",today());a.put(o);}catch(Exception ignored){}}
     JSONArray tasks(){return RoutineState.tasks(this);}
     void saveTasks(JSONArray a){prefs.edit().putString("permanent_tasks",a.toString()).apply();}
     JSONArray temporaryTasks(){return RoutineState.temporaryTasks(this);}
@@ -674,31 +674,42 @@ public class MainActivity extends Activity {
         TextView date=text(dateLabel,15,themeInkColor(theme),true);date.setGravity(Gravity.CENTER);date.setPadding(0,dp(4),0,dp(12));panel.addView(date);
         LinearLayout table=new LinearLayout(this);table.setOrientation(LinearLayout.VERTICAL);table.setBackground(shape(0xCCFFFFFF,dp(12)));table.setPadding(dp(5),dp(4),dp(5),dp(4));
         addDailyDetailsRow(table,"Habit","Status",true);
-        boolean hasRows=false;
+        java.util.LinkedHashMap<String,JSONObject> saved=new java.util.LinkedHashMap<>();
         if(record!=null){
             JSONArray entries=record.optJSONArray("habits");
             if(entries!=null)for(int i=0;i<entries.length();i++){
-                JSONObject item=entries.optJSONObject(i);if(item==null)continue;
-                boolean done="completed".equals(item.optString("status"));
-                addDailyDetailsRow(table,item.optString("text","Habit"),done?"Completed":"Missed",false);hasRows=true;
+                JSONObject item=entries.optJSONObject(i);if(item==null||"temporary".equals(item.optString("kind","permanent")))continue;
+                String key=item.optString("id",item.optString("text","Habit"));
+                saved.put(key,item);
             }
-        }else if(day.equals(today())){
-            JSONArray permanent=tasks();
-            for(int i=0;i<permanent.length();i++){
-                JSONObject item=permanent.optJSONObject(i);if(item==null)continue;
-                addDailyDetailsRow(table,item.optString("text","Habit"),item.optBoolean("done",false)?"Completed":"Not completed yet",false);hasRows=true;
+        }
+        java.util.LinkedHashMap<String,JSONObject> displayed=new java.util.LinkedHashMap<>();
+        JSONArray current=tasks();
+        for(int i=0;i<current.length();i++){
+            JSONObject habit=current.optJSONObject(i);if(habit==null)continue;
+            String key=habit.optString("id",habit.optString("text","Habit"));
+            displayed.put(key,habit);
+        }
+        // Retain deleted permanent habits on dates where their historical record exists.
+        for(java.util.Map.Entry<String,JSONObject> entry:saved.entrySet())if(!displayed.containsKey(entry.getKey()))displayed.put(entry.getKey(),entry.getValue());
+        boolean hasRows=false;
+        for(java.util.Map.Entry<String,JSONObject> entry:displayed.entrySet()){
+            String key=entry.getKey();JSONObject habit=entry.getValue();JSONObject savedItem=saved.get(key);
+            String habitName=habit.optString("text","Habit");
+            String statusValue;
+            if(savedItem!=null){
+                statusValue="completed".equals(savedItem.optString("status",""))?"Completed":"Missed";
+            }else if(day.equals(today())&&record==null){
+                statusValue=habit.optBoolean("done",false)?"Completed":"Not completed yet";
+            }else{
+                String createdOn=habit.optString("created_on","");
+                statusValue=!createdOn.isEmpty()&&createdOn.compareTo(day)>0?"Not applicable":"Not recorded";
             }
-            JSONArray temporary=temporaryTasks();
-            for(int i=0;i<temporary.length();i++){
-                JSONObject item=temporary.optJSONObject(i);
-                if(item!=null&&day.equals(item.optString("date",""))){
-                    addDailyDetailsRow(table,item.optString("text","Task")+" (Temporary)",item.optBoolean("done",false)?"Completed":"Not completed yet",false);hasRows=true;
-                }
-            }
+            addDailyDetailsRow(table,habitName,statusValue,false);hasRows=true;
         }
         if(hasRows)panel.addView(table);
         else{
-            TextView empty=text(record==null?"No saved history for this date.":"No habits were recorded for this date.",12,themeInkColor(theme),false);
+            TextView empty=text("No permanent habits were available for this date.",12,themeInkColor(theme),false);
             empty.setGravity(Gravity.CENTER);empty.setPadding(dp(8),dp(12),dp(8),dp(12));panel.addView(empty);
         }
         new AlertDialog.Builder(this).setTitle("Daily details").setView(scroll).setPositiveButton("Close",null).show();
