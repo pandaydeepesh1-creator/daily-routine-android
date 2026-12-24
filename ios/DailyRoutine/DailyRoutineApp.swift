@@ -148,7 +148,7 @@ final class RoutineStore: ObservableObject {
             content.title="A gentle reminder"
             content.body="Your Daily Routine checklist is waiting."
             content.sound = .default
-            let trigger=UNTimeIntervalNotificationTrigger(timeInterval:TimeInterval(max(60,delay*60)),repeats:false)
+            let trigger=UNTimeIntervalNotificationTrigger(timeInterval:TimeInterval(max(60,delay*60)),repeats:true)
             let request=UNNotificationRequest(identifier:"routine.next",content:content,trigger:trigger)
             center.add(request)
         }
@@ -238,7 +238,7 @@ struct ContentView: View {
                 VStack(spacing:8) {
                     Text("KEEP ME ON TRACK").font(.system(size:11,weight:.bold)).tracking(1).foregroundStyle(accent)
                     HStack(spacing:9) {
-                        Button { showSnooze=true } label: {
+                        Button { store.requestReminder() } label: {
                             Text("Remind me after \(store.interval >= 60 ? "\(store.interval/60) hr\(store.interval%60 == 0 ? "" : " \(store.interval%60) min")" : "\(store.interval) min")")
                                 .font(.system(size:13,weight:.bold)).frame(maxWidth:.infinity).padding(14).background(accent,in:RoundedRectangle(cornerRadius:16)).foregroundStyle(.white)
                         }.disabled(!store.hasStarted || store.allDone)
@@ -270,7 +270,7 @@ struct ContentView: View {
         .confirmationDialog("Reminder interval",isPresented:$showSnooze,titleVisibility:.visible) {
             ForEach([25,45,60,90,120],id:\.self) { m in
                 Button(m < 60 ? "\(m) minutes" : m == 60 ? "1 hour" : "\(m/60) hour \(m%60 == 0 ? "" : "\(m%60) minutes")") {
-                    store.interval=m; store.persist(); if store.hasStarted && !store.allDone { store.requestReminder(after:m) }
+                    store.interval=m; store.persist()
                 }
             }
             Button("Cancel",role:.cancel){}
