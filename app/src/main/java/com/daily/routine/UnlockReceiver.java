@@ -13,7 +13,7 @@ public class UnlockReceiver extends BroadcastReceiver {
         RoutineState.ensureToday(context);
         RoutineState.processEndOfDay(context);
         AlarmReceiver.scheduleDayEnd(context);
-        if (RoutineState.afterDeadline(this)) return;
+        if (RoutineState.afterDeadline(context)) return;
         if (!RoutineState.activationReached(context) || RoutineState.allDone(context)) {
             if (!RoutineState.allDone(context)) AlarmReceiver.nextMorning(context);
             return;
