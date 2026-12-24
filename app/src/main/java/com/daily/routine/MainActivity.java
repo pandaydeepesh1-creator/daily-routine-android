@@ -18,6 +18,9 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     LinearLayout root, list;
     TextView status, progress, intervalLabel;
+    Button reminderButton;
+    private final Handler reminderUiHandler=new Handler(Looper.getMainLooper());
+    private final Runnable reminderUiTick=new Runnable(){@Override public void run(){updateReminderControls();reminderUiHandler.postDelayed(this,1000L);}};
     Spinner intervalSpinner;
     int[] intervals={25,45,60,90,120,-1};
     String[] intervalNames={"25 minutes","45 minutes","1 hour","1 hour 30 minutes","2 hours","Custom…"};
@@ -65,6 +68,8 @@ public class MainActivity extends Activity {
         ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this);
         requestExactAlarmAccessIfNeeded();
         refresh();
+        reminderUiHandler.removeCallbacks(reminderUiTick);
+        reminderUiHandler.post(reminderUiTick);
         promptPendingTemporaryTasks();
         if(!afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
             && activationReached() && !allDone()
@@ -75,6 +80,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause(){
+        reminderUiHandler.removeCallbacks(reminderUiTick);
         if(prefs!=null)prefs.edit().putBoolean("app_foreground",false).apply();
         if(deadlineReceiverRegistered){try{unregisterReceiver(deadlineReviewReceiver);}catch(Exception ignored){}deadlineReceiverRegistered=false;}
         super.onPause();
@@ -314,7 +320,7 @@ public class MainActivity extends Activity {
         LinearLayout reminderActions=new LinearLayout(this);
         reminderActions.setOrientation(LinearLayout.HORIZONTAL);
         reminderActions.setGravity(Gravity.CENTER_VERTICAL);
-        Button reminderButton=actionButton("Remind me after "+intervalLabel(interval()),themeAccentColor(theme),0xFFFFFFFF);
+        reminderButton=actionButton("Remind me after "+intervalLabel(interval()),themeAccentColor(theme),0xFFFFFFFF);
         reminderButton.setTextSize(14);
         reminderButton.setMinHeight(dp(52));
         reminderButton.setOnClickListener(v->handleRemindMeAfter());
@@ -385,6 +391,7 @@ public class MainActivity extends Activity {
         }
         addAddRow("Add temporary task",()->addTemporaryTask());
         status.setText(total==0?"Add your first task to build your checklist.":(allDone()?"✓  All tasks completed for today.":"Next reminder: "+intervalLabel(interval())+"."));
+        updateReminderControls();
         View reminderView=root.getChildAt(root.getChildCount()-1);
         if(reminderView instanceof LinearLayout){
             LinearLayout panel=(LinearLayout)reminderView;
@@ -402,6 +409,27 @@ public class MainActivity extends Activity {
                     change.setEnabled(has&&!afterNine());change.setAlpha(has&&!afterNine()?1f:0.55f);
                 }
             }
+        }
+    }
+    void updateReminderControls(){
+        if(prefs==null||reminderButton==null)return;
+        long next=RoutineState.nextReminderMillis(this);
+        long remaining=next-System.currentTimeMillis();
+        boolean waiting=remaining>0L&&!afterNine()&&!allDone();
+        if(waiting){
+            long seconds=(remaining+999L)/1000L;
+            long minutes=seconds/60L;
+            long secs=seconds%60L;
+            reminderButton.setText(String.format(Locale.getDefault(),"Reminder in %02d:%02d",minutes,secs));
+            reminderButton.setEnabled(false);
+            reminderButton.setAlpha(0.58f);
+            if(status!=null)status.setText("Your next reminder is already scheduled.");
+        }else{
+            int total=tasks().length()+temporaryTasks().length();
+            boolean canContinue=completedActivities()>0&&!afterNine()&&!allDone();
+            reminderButton.setText(afterNine()?"No more reminders today":(allDone()?"All tasks completed · Close":(total==0?"Add a task first":"Remind me after "+intervalLabel(interval()))));
+            reminderButton.setEnabled(canContinue||allDone());
+            reminderButton.setAlpha(allDone()?0.68f:(canContinue?1f:0.55f));
         }
     }
     void addSectionTitle(String title,String subtitle){
