@@ -1,138 +1,20 @@
 package com.daily.routine;
-
-import android.app.AlarmManager;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
+import android.app.*;
 import android.app.KeyguardManager;
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
+import android.content.*;
 import android.os.Build;
-
 public class AlarmReceiver extends BroadcastReceiver {
-    private static final int ALARM_REQUEST = 1;
-    private static final int NOTIFICATION_ID = 1001;
-    private static final String CHANNEL_ID = "routine_alarm";
-
-    static PendingIntent alarmPending(Context context) {
-        Intent intent = new Intent(context, AlarmReceiver.class);
-        return PendingIntent.getBroadcast(context, ALARM_REQUEST, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    static void cancel(Context context) {
-        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager != null) manager.cancel(alarmPending(context));
-        RoutineState.setNextReminderMillis(context, 0L);
-    }
-
-    static void schedule(Context context, long whenMillis) {
-        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager == null) return;
-        PendingIntent pending = alarmPending(context);
-        try {
-            if (Build.VERSION.SDK_INT >= 23) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMillis, pending);
-            } else {
-                manager.setExact(AlarmManager.RTC_WAKEUP, whenMillis, pending);
-            }
-        } catch (SecurityException denied) {
-            if (Build.VERSION.SDK_INT >= 23) {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMillis, pending);
-            } else {
-                manager.set(AlarmManager.RTC_WAKEUP, whenMillis, pending);
-            }
-        }
-    }
-
-    static void nextMorning(Context context) {
-        schedule(context, RoutineState.nextActivationMillis(context));
-    }
-
-    static void resumeReminder(Context context) {
-        if (RoutineState.allDone(context)) {
-            cancel(context);
-            nextMorning(context);
-            return;
-        }
-        if (!RoutineState.activationReached(context)) {
-            nextMorning(context);
-            return;
-        }
-        long next = RoutineState.nextReminderMillis(context);
-        if (next <= 0L) {
-            next = System.currentTimeMillis()
-                + RoutineState.intervalMinutes(context) * 60_000L;
-            RoutineState.setNextReminderMillis(context, next);
-        }
-        schedule(context, next);
-    }
-
-    static void scheduleNextReminder(Context context) {
-        if (RoutineState.allDone(context)) {
-            cancel(context);
-            nextMorning(context);
-        } else if (RoutineState.activationReached(context)) {
-            long next = System.currentTimeMillis()
-                + RoutineState.intervalMinutes(context) * 60_000L;
-            RoutineState.setNextReminderMillis(context, next);
-            schedule(context, next);
-        } else {
-            nextMorning(context);
-        }
-    }
-
-    static boolean show(Context context) {
-        RoutineState.ensureToday(context);
-        if (!RoutineState.activationReached(context) || RoutineState.allDone(context)) {
-            nextMorning(context);
-            return false;
-        }
-
-        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(context)) {
-            // The app must be granted overlay permission once from its own settings screen.
-            return false;
-        }
-        RoutineOverlayService.launch(context);
-        RoutineState.preferences(context).edit()
-            .putString("unlock_notice_day", RoutineState.todayKey())
-            .putBoolean("reminder_pending_unlock", false).apply();
-        return true;
-
-
-    }
-
-    private static void createChannel(Context context) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager manager =
-                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
-                NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                    "Daily Routine reminders", NotificationManager.IMPORTANCE_HIGH);
-                channel.setDescription("Reminders for your daily checklist");
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                manager.createNotificationChannel(channel);
-            }
-        }
-    }
-
-    @Override public void onReceive(Context context, Intent intent) {
-        RoutineState.ensureToday(context);
-        if (RoutineState.allDone(context)) {
-            cancel(context);
-            nextMorning(context);
-            return;
-        }
-        KeyguardManager keyguard =
-            (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
-        if (keyguard != null && keyguard.isKeyguardLocked()) {
-            RoutineState.preferences(context).edit()
-                .putBoolean("reminder_pending_unlock", true).apply();
-            // Keep the due reminder pending until the first unlock.
-            return;
-        }
-        show(context);
-    }
+ private static final int ALARM_REQUEST=1,END_REQUEST=2;
+ private static final String CHANNEL_ID="routine_alarm";
+ static PendingIntent alarmPending(Context c){Intent i=new Intent(c,AlarmReceiver.class);return PendingIntent.getBroadcast(c,ALARM_REQUEST,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+ static PendingIntent endPending(Context c){Intent i=new Intent(c,AlarmReceiver.class).setAction("com.daily.routine.DAY_END");return PendingIntent.getBroadcast(c,END_REQUEST,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+ static void scheduleDayEnd(Context c){AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m==null)return;PendingIntent p=endPending(c);long at=RoutineState.nextNinePmMillis();try{if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);else m.setExact(AlarmManager.RTC_WAKEUP,at,p);}catch(SecurityException e){m.set(AlarmManager.RTC_WAKEUP,at,p);}}
+ static void cancel(Context c){AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m!=null)m.cancel(alarmPending(c));RoutineState.setNextReminderMillis(c,0L);}
+ static void schedule(Context c,long at){AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m==null)return;PendingIntent p=alarmPending(c);try{if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);else m.setExact(AlarmManager.RTC_WAKEUP,at,p);}catch(SecurityException e){m.set(AlarmManager.RTC_WAKEUP,at,p);}}
+ static void nextMorning(Context c){schedule(c,RoutineState.nextActivationMillis(c));}
+ private static long todayNinePm(){Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,21);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);return c.getTimeInMillis();}
+ static void resumeReminder(Context c){if(RoutineState.afterNine()||RoutineState.allDone(c)){cancel(c);nextMorning(c);return;}if(!RoutineState.activationReached(c)){nextMorning(c);return;}long next=RoutineState.nextReminderMillis(c);if(next<=0L){next=System.currentTimeMillis()+RoutineState.intervalMinutes(c)*60000L;RoutineState.setNextReminderMillis(c,next);}if(next>=todayNinePm())next=todayNinePm();schedule(c,next);}
+ static void scheduleNextReminder(Context c){if(RoutineState.afterNine()||RoutineState.allDone(c)){cancel(c);nextMorning(c);}else if(RoutineState.activationReached(c)){long next=System.currentTimeMillis()+RoutineState.intervalMinutes(c)*60000L;long cutoff=todayNinePm();if(next>cutoff)next=cutoff;RoutineState.setNextReminderMillis(c,next);schedule(c,next);}else nextMorning(c);}
+ static boolean show(Context c){RoutineState.ensureToday(c);RoutineState.processEndOfDay(c);if(RoutineState.afterNine()||!RoutineState.activationReached(c)||RoutineState.allDone(c)){cancel(c);nextMorning(c);return false;}if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(c))return false;RoutineOverlayService.launch(c);RoutineState.preferences(c).edit().putString("unlock_notice_day",RoutineState.todayKey()).putBoolean("reminder_pending_unlock",false).apply();return true;}
+ @Override public void onReceive(Context c,Intent i){RoutineState.ensureToday(c);if(i!=null&&"com.daily.routine.DAY_END".equals(i.getAction())){RoutineState.finishDay(c,RoutineState.todayKey());cancel(c);nextMorning(c);scheduleDayEnd(c);return;}RoutineState.processEndOfDay(c);if(RoutineState.afterNine()){cancel(c);nextMorning(c);return;}if(RoutineState.allDone(c)){cancel(c);nextMorning(c);return;}KeyguardManager k=(KeyguardManager)c.getSystemService(Context.KEYGUARD_SERVICE);if(k!=null&&k.isKeyguardLocked()){RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock",true).apply();return;}show(c);}
 }

@@ -11,6 +11,9 @@ public class UnlockReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_USER_PRESENT.equals(intent.getAction())) return;
 
         RoutineState.ensureToday(context);
+        RoutineState.processEndOfDay(context);
+        AlarmReceiver.scheduleDayEnd(context);
+        if (RoutineState.afterNine()) return;
         if (!RoutineState.activationReached(context) || RoutineState.allDone(context)) {
             if (!RoutineState.allDone(context)) AlarmReceiver.nextMorning(context);
             return;

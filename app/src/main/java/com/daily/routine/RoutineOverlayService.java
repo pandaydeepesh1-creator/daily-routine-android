@@ -46,7 +46,8 @@ public class RoutineOverlayService extends Service {
 
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         RoutineState.ensureToday(this);
-        if(RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
+        RoutineState.processEndOfDay(this);
+        if(RoutineState.afterNine() || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
         showOverlay();
         return START_NOT_STICKY;
@@ -104,6 +105,7 @@ public class RoutineOverlayService extends Service {
             row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);body.addView(row,rp);
             row.setOnClickListener(v->{
+                if(RoutineState.afterNine())return;
                 JSONArray fresh=tasks();JSONObject task=fresh.optJSONObject(index);if(task==null)return;
                 try{task.put("done",!task.optBoolean("done",false));}catch(Exception ignored){}
                 save(fresh);renderOverlay();

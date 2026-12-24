@@ -24,12 +24,13 @@ public class MainActivity extends Activity {
     int theme=0;
     int[][] palettes={{0xFF102A43,0xFF2C5364,0xFFF3F7FB},{0xFF42275A,0xFF734B6D,0xFFFFF7FB},{0xFF134E5E,0xFF71B280,0xFFF3FBF6},{0xFF614385,0xFF516395,0xFFF7F5FF}};
     String[] themeNames={"Botanical","Sky","Lavender","Forest"};
+    boolean pendingPromptShown=false;
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         prefs=getSharedPreferences("routine",0);
-        ensureToday(); ensureTasks(); createChannel(); buildUi();
+        ensureToday(); ensureTasks(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this); createChannel(); buildUi();
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},10);
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)) {
             new AlertDialog.Builder(this)
@@ -41,13 +42,14 @@ public class MainActivity extends Activity {
                     startActivity(permission);
                 }).show();
         }
-        if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
+        if(RoutineState.afterNine()||allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else AlarmReceiver.resumeReminder(this);
     }
 
     @Override protected void onResume(){
         super.onResume();
         if(prefs==null) return;
-        if(Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
+        ensureToday(); RoutineState.processEndOfDay(this); AlarmReceiver.scheduleDayEnd(this); promptPendingTemporaryTasks();
+        if(!RoutineState.afterNine() && Build.VERSION.SDK_INT>=23 && Settings.canDrawOverlays(this)
             && activationReached() && !allDone()
             && !RoutineState.todayKey().equals(prefs.getString("unlock_notice_day",""))){
             RoutineOverlayService.launch(this);
@@ -57,32 +59,23 @@ public class MainActivity extends Activity {
 
     void ensureToday(){ RoutineState.ensureToday(this); }
     void ensureTasks(){
-        // New installs start with an empty, personal checklist.
-        if(!prefs.getBoolean("tasks_initialized",false)){
-            if(tasks().length()==0) prefs.edit().putString("tasks","[]").apply();
-            prefs.edit().putBoolean("tasks_initialized",true).apply();
-        }
-        // One-time migration: remove only the three former built-in starter
-        // habits, preserving every other habit the user may have added.
+        if(!prefs.contains("permanent_tasks"))prefs.edit().putString("permanent_tasks",prefs.getString("tasks","[]")).apply();
         if(!prefs.getBoolean("starter_habits_removed_v1",false)){
-            JSONArray existing=tasks();
-            JSONArray kept=new JSONArray();
-            for(int i=0;i<existing.length();i++){
-                JSONObject item=existing.optJSONObject(i);
-                if(item==null) continue;
-                String name=item.optString("text","").trim();
-                boolean starter=name.equalsIgnoreCase("Drink vinegar water")
-                    || name.equalsIgnoreCase("Take my medicine before meal")
-                    || name.equalsIgnoreCase("Go for a walk");
-                if(!starter) kept.put(item);
+            JSONArray a=tasks(),kept=new JSONArray();
+            for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;String n=t.optString("text","").trim();
+                boolean starter=n.equalsIgnoreCase("Drink vinegar water")||n.equalsIgnoreCase("Take my medicine before meal")||n.equalsIgnoreCase("Go for a walk");
+                if(!starter)kept.put(t);
             }
-            prefs.edit().putString("tasks",kept.toString())
-                .putBoolean("starter_habits_removed_v1",true).apply();
+            saveTasks(kept);prefs.edit().putBoolean("starter_habits_removed_v1",true).apply();
         }
     }
     void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
-    JSONArray tasks(){try{return new JSONArray(prefs.getString("tasks","[]"));}catch(Exception e){return new JSONArray();}}
-    void saveTasks(JSONArray a){prefs.edit().putString("tasks",a.toString()).apply();}
+    JSONArray tasks(){return RoutineState.tasks(this);}
+    void saveTasks(JSONArray a){prefs.edit().putString("permanent_tasks",a.toString()).apply();}
+    JSONArray temporaryTasks(){return RoutineState.temporaryTasks(this);}
+    void saveTemporaryTasks(JSONArray a){RoutineState.saveTemporaryTasks(this,a);}
+    String today(){return RoutineState.todayKey();}
+    boolean afterNine(){return RoutineState.afterNine();}
     boolean allDone(){return RoutineState.allDone(this);}
     int completed(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optBoolean("done",false))n++;return n;}
     int interval(){return RoutineState.intervalMinutes(this);}
@@ -182,6 +175,9 @@ public class MainActivity extends Activity {
         themeParams.setMargins(dp(3),dp(5),dp(3),0);
         settings.addView(themeBtn,themeParams);
         header.addView(settings);
+        TextView historyLink=text("▤  View habit history",12,themeAccentColor(theme),true);
+        historyLink.setGravity(Gravity.CENTER);historyLink.setPadding(0,dp(9),0,dp(3));
+        historyLink.setOnClickListener(v->showHabitHistory());header.addView(historyLink);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
 
         ScrollView page=new ScrollView(this);
@@ -266,106 +262,103 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void refresh(){
-        list.removeAllViews();
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setVisibility(View.VISIBLE);
-        JSONArray a=tasks();
-        int done=completed();
-        progress.setText(done+" / "+a.length()+" complete");
-
-        for(int i=0;i<a.length();i++){
-            JSONObject task=a.optJSONObject(i);
-            if(task==null)continue;
-            final int index=i;
-            final String name=task.optString("text","Untitled task");
-            final boolean checked=task.optBoolean("done",false);
-            final String emoji=task.optString("emoji",emojiFor(name));
-
-            LinearLayout row=new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(13),dp(10),dp(12),dp(10));
-            row.setBackground(shape(checked?themeDoneColor(theme):0xFFFDFEFC,dp(18)));
-            row.setMinimumHeight(dp(66));
-            row.setFocusable(true);
-            row.setClickable(true);
-            row.setContentDescription((checked?"Completed: ":"Not completed: ")+name);
-
-            TextView mark=text(checked?"✓":"",19,0xFFFFFFFF,true);
-            mark.setGravity(Gravity.CENTER);
-            mark.setBackground(circle(checked?themeAccentColor(theme):0x00FFFFFF,themeAccentColor(theme)));
-            LinearLayout.LayoutParams markParams=new LinearLayout.LayoutParams(dp(32),dp(32));
-            markParams.rightMargin=dp(11);
-            row.addView(mark,markParams);
-
-            TextView symbol=text(emoji,21,themeInkColor(theme),false);
-            LinearLayout.LayoutParams emojiParams=new LinearLayout.LayoutParams(dp(32),-2);
-            emojiParams.rightMargin=dp(8);
-            row.addView(symbol,emojiParams);
-
-            TextView taskLabel=text(name,16,checked?0xFF718078:themeInkColor(theme),!checked);
-            taskLabel.setGravity(Gravity.CENTER_VERTICAL);
-            taskLabel.setMaxLines(2);
-            taskLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(taskLabel,new LinearLayout.LayoutParams(0,-2,1));
-
-            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
-            rowParams.bottomMargin=dp(8);
-            list.addView(row,rowParams);
-
-            row.setOnClickListener(v->{
-                try{
-                    JSONArray fresh=tasks();
-                    JSONObject t=fresh.getJSONObject(index);
-                    t.put("done",!t.optBoolean("done",false));
-                    saveTasks(fresh);
-                }catch(Exception ignored){}
-                refresh();
-                if(allDone()){
-                    cancelAlarm();
-                    AlarmReceiver.nextMorning(this);
-                }else scheduleNext();
-            });
-            row.setOnLongClickListener(v->{taskMenu(index);return true;});
+        list.removeAllViews();list.setOrientation(LinearLayout.VERTICAL);list.setVisibility(View.VISIBLE);
+        JSONArray habits=tasks();int done=completed();progress.setText(done+" / "+habits.length()+" complete");
+        addSectionTitle("PERMANENT TASKS","Repeat every day");
+        for(int i=0;i<habits.length();i++){JSONObject h=habits.optJSONObject(i);if(h!=null)addTaskRow(h,i,false);}
+        addAddRow("Add permanent task",()->editTask(-1));
+        addSectionTitle("TEMPORARY TASKS","One-time tasks for a selected date");
+        JSONArray temp=temporaryTasks();String today=today();
+        for(int i=0;i<temp.length();i++){JSONObject t=temp.optJSONObject(i);if(t==null)continue;
+            String date=t.optString("date","");
+            if(today.equals(date)||t.optBoolean("needs_decision",false))addTaskRow(t,i,true);
         }
-
-        LinearLayout addRow=new LinearLayout(this);
-        addRow.setOrientation(LinearLayout.HORIZONTAL);
-        addRow.setGravity(Gravity.CENTER_VERTICAL);
-        addRow.setPadding(dp(12),dp(9),dp(10),dp(9));
-        addRow.setBackground(shape(0x22FFFFFF,dp(18)));
-        TextView plus=text("+",25,themeAccentColor(theme),false);
-        plus.setGravity(Gravity.CENTER);
-        addRow.addView(plus,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView addLabel=text("Add habits",15,themeAccentColor(theme),true);
-        LinearLayout.LayoutParams addLabelParams=new LinearLayout.LayoutParams(-2,-2);
-        addLabelParams.leftMargin=dp(9);
-        addRow.addView(addLabel,addLabelParams);
-        addRow.setFocusable(true);
-        addRow.setClickable(true);
-        addRow.setOnClickListener(v->editTask(-1));
-        LinearLayout.LayoutParams addParams=new LinearLayout.LayoutParams(-1,-2);
-        addParams.topMargin=dp(2);
-        list.addView(addRow,addParams);
-
-        status.setText(tasks().length()==0?"Add your first habit to build your checklist.":(allDone()?"✓  All done. Enjoy the rest of your day.":"Next reminder: "+intervalLabel(interval())+"."));
-        // Refresh the reminder button label after interval changes or task completion.
+        addAddRow("Add temporary task",()->addTemporaryTask());
+        status.setText(habits.length()==0?"Add your first permanent habit to build your checklist.":(allDone()?"✓  All permanent habits completed for today.":"Next reminder: "+intervalLabel(interval())+"."));
         View reminderView=root.getChildAt(root.getChildCount()-1);
-        if(reminderView instanceof LinearLayout){
-            LinearLayout panel=(LinearLayout)reminderView;
-            if(panel.getChildCount()>1 && panel.getChildAt(1) instanceof Button){
-                Button reminder=(Button)panel.getChildAt(1);
-                boolean hasHabits=tasks().length()>0;
-                boolean finished=allDone();
-                reminder.setText(!hasHabits?"Add a habit to begin":(finished?"All tasks completed":reminderButtonLabel()));
-                reminder.setEnabled(hasHabits&&!finished);
-                reminder.setAlpha(hasHabits&&!finished?1f:0.55f);
+        if(reminderView instanceof LinearLayout){LinearLayout panel=(LinearLayout)reminderView;
+            if(panel.getChildCount()>1&&panel.getChildAt(1) instanceof Button){Button b=(Button)panel.getChildAt(1);boolean has=habits.length()>0,finished=allDone()||afterNine();
+                b.setText(afterNine()?"No more reminders today":(!has?"Add a habit to begin":(finished?"All tasks completed":reminderButtonLabel())));
+                b.setEnabled(has&&!finished);b.setAlpha(has&&!finished?1f:0.55f);
             }
         }
+    }
+    void addSectionTitle(String title,String subtitle){
+        TextView h=text(title,12,themeAccentColor(theme),true);h.setPadding(dp(2),dp(17),0,dp(2));list.addView(h);
+        TextView sub=text(subtitle,11,themeInkColor(theme),false);sub.setPadding(dp(2),0,0,dp(9));list.addView(sub);
+    }
+    void addAddRow(String label,Runnable action){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(9),dp(10),dp(9));row.setBackground(shape(0x22FFFFFF,dp(18)));
+        TextView plus=text("+",25,themeAccentColor(theme),false);plus.setGravity(Gravity.CENTER);row.addView(plus,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        TextView t=text(label,14,themeAccentColor(theme),true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.leftMargin=dp(9);row.addView(t,p);
+        row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->action.run());LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(3);list.addView(row,rp);
+    }
+    void addTaskRow(JSONObject task,int index,boolean temporary){
+        String name=task.optString("text","Untitled task"),emoji=task.optString("emoji",emojiFor(name));boolean checked=task.optBoolean("done",false);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(13),dp(10),dp(12),dp(10));
+        row.setBackground(shape(checked?themeDoneColor(theme):0xFFFDFEFC,dp(18)));row.setMinimumHeight(dp(62));row.setFocusable(true);row.setClickable(true);
+        TextView mark=text(checked?"✓":"",19,0xFFFFFFFF,true);mark.setGravity(Gravity.CENTER);mark.setBackground(circle(checked?themeAccentColor(theme):0x00FFFFFF,themeAccentColor(theme)));
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(32),dp(32));mp.rightMargin=dp(10);row.addView(mark,mp);
+        TextView symbol=text(emoji,20,themeInkColor(theme),false);LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(30),-2);ep.rightMargin=dp(7);row.addView(symbol,ep);
+        TextView label=text(name,15,checked?0xFF718078:themeInkColor(theme),!checked);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        if(temporary){String date=task.optString("date","");TextView when=text(task.optBoolean("needs_decision",false)?"Needs decision":(date.equals(today())?"Today":date),10,themeAccentColor(theme),true);when.setPadding(dp(5),0,0,0);row.addView(when);}
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);list.addView(row,rp);
+        row.setOnClickListener(v->{if(temporary){JSONArray a=temporaryTasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}else{
+            if(afterNine())return;JSONArray a=tasks();JSONObject t=a.optJSONObject(index);if(t==null)return;try{t.put("done",!t.optBoolean("done",false));}catch(Exception ignored){}saveTasks(a);
+            refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
+        }});
+        row.setOnLongClickListener(v->{if(temporary)temporaryTaskMenu(index);else taskMenu(index);return true;});
+    }
+    void addTemporaryTask(){
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(22,8,22,0);
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("What needs to be done?");
+        EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setHint("Emoji  ·  e.g. 🛒  📄  🌿");emoji.setTextSize(18);
+        fields.addView(input);fields.addView(emoji);
+        Calendar chosen=Calendar.getInstance();TextView dateButton=text("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()),15,themeAccentColor(theme),true);
+        dateButton.setPadding(0,dp(10),0,dp(10));dateButton.setOnClickListener(v->{new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);dateButton.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH)).show();});
+        fields.addView(dateButton);
+        new AlertDialog.Builder(this).setTitle("Add temporary task").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Add",(d,w)->{
+            String value=input.getText().toString().trim();if(value.isEmpty())return;String symbol=emoji.getText().toString().trim();if(symbol.isEmpty())symbol=emojiFor(value);
+            JSONArray a=temporaryTasks();JSONObject t=new JSONObject();try{t.put("id",UUID.randomUUID().toString());t.put("text",value);t.put("emoji",symbol);t.put("done",false);t.put("date",new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime()));t.put("needs_decision",false);a.put(t);}catch(Exception ignored){}
+            saveTemporaryTasks(a);refresh();
+        }).show();
+    }
+    void temporaryTaskMenu(int index){
+        new AlertDialog.Builder(this).setTitle("Temporary task").setItems(new String[]{"Edit / change date","Delete task"},(d,w)->{
+            if(w==0)editTemporaryTask(index);else new AlertDialog.Builder(this).setMessage("Delete this temporary task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=temporaryTasks();a.remove(index);saveTemporaryTasks(a);refresh();}).show();
+        }).show();
+    }
+    void editTemporaryTask(int index){
+        JSONArray a=temporaryTasks();JSONObject old=a.optJSONObject(index);if(old==null)return;
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(22,8,22,0);
+        EditText name=new EditText(this);name.setSingleLine(true);name.setText(old.optString("text"));EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setText(old.optString("emoji","✨"));
+        Calendar chosen=Calendar.getInstance();try{chosen.setTime(new SimpleDateFormat("yyyyMMdd",Locale.US).parse(old.optString("date",today())));}catch(Exception ignored){}
+        TextView date=text("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()),15,themeAccentColor(theme),true);date.setPadding(0,dp(10),0,dp(10));
+        date.setOnClickListener(v->new DatePickerDialog(this,(view,y,mo,d)->{chosen.set(y,mo,d);date.setText("Date: "+new SimpleDateFormat("EEE, d MMM yyyy",Locale.getDefault()).format(chosen.getTime()));},chosen.get(Calendar.YEAR),chosen.get(Calendar.MONTH),chosen.get(Calendar.DAY_OF_MONTH)).show());
+        fields.addView(name);fields.addView(emoji);fields.addView(date);
+        new AlertDialog.Builder(this).setTitle("Edit temporary task").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{old.put("text",name.getText().toString().trim());old.put("emoji",emoji.getText().toString().trim().isEmpty()?emojiFor(name.getText().toString()):emoji.getText().toString().trim());old.put("date",new SimpleDateFormat("yyyyMMdd",Locale.US).format(chosen.getTime()));old.put("needs_decision",false);old.put("done",false);}catch(Exception ignored){}saveTemporaryTasks(a);refresh();}).show();
+    }
+    void promptPendingTemporaryTasks(){
+        if(pendingPromptShown)return;JSONArray a=temporaryTasks();
+        for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&t.optBoolean("needs_decision",false)&&!t.optBoolean("done",false)){pendingPromptShown=true;final String id=t.optString("id");new AlertDialog.Builder(this).setTitle("Temporary task not completed").setMessage("“"+t.optString("text")+"” was not completed. What would you like to do?").setNegativeButton("Delete task",(d,w)->resolveTemporary(id,false,null)).setPositiveButton("Schedule for a date",(d,w)->chooseRescheduleDate(id)).setOnCancelListener(d->pendingPromptShown=false).show();return;}}
+    }
+    void chooseRescheduleDate(String id){
+        Calendar c=Calendar.getInstance();new DatePickerDialog(this,(view,y,mo,d)->{Calendar selected=Calendar.getInstance();selected.set(y,mo,d);resolveTemporary(id,true,new SimpleDateFormat("yyyyMMdd",Locale.US).format(selected.getTime()));},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();
+    }
+    void resolveTemporary(String id,boolean reschedule,String date){
+        JSONArray a=temporaryTasks(),kept=new JSONArray();for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;if(id.equals(t.optString("id"))){if(reschedule)try{t.put("date",date);t.put("done",false);t.put("needs_decision",false);}catch(Exception ignored){}else continue;}kept.put(t);}
+        saveTemporaryTasks(kept);pendingPromptShown=false;refresh();promptPendingTemporaryTasks();
+    }
+    void showHabitHistory(){
+        JSONArray h;try{h=new JSONArray(prefs.getString("habit_history","[]"));}catch(Exception e){h=new JSONArray();}
+        StringBuilder out=new StringBuilder();for(int i=h.length()-1;i>=0;i--){JSONObject day=h.optJSONObject(i);if(day==null)continue;String date=day.optString("date");out.append(date).append("\n");JSONArray entries=day.optJSONArray("habits");if(entries!=null)for(int j=0;j<entries.length();j++){JSONObject item=entries.optJSONObject(j);if(item!=null)out.append(item.optString("status").equals("completed")?"✓ ":"× ").append(item.optString("text")).append("\n");}out.append("\n");}
+        if(out.length()==0)out.append("Your habit history will appear here after 9:00 PM each day.");
+        new AlertDialog.Builder(this).setTitle("Habit history").setMessage(out.toString()).setPositiveButton("Close",null).show();
     }
     String emojiFor(String value){String s=value.toLowerCase(Locale.ROOT);if(s.contains("water")||s.contains("drink"))return "💧";if(s.contains("medicine")||s.contains("medic")||s.contains("pill"))return "💊";if(s.contains("walk")||s.contains("run")||s.contains("exercise")||s.contains("gym"))return "🚶";if(s.contains("read")||s.contains("book")||s.contains("study"))return "📖";if(s.contains("bed")||s.contains("sleep"))return "🛏️";if(s.contains("meditat"))return "🧘";if(s.contains("food")||s.contains("meal")||s.contains("cook"))return "🥗";return "✨";}
     String intervalLabel(int m){return m<60?m+" minutes":m==60?"1 hour":(m/60)+"h "+(m%60==0?"":m%60+"m");}
     void editTask(int index){
+
         LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(22,8,22,0);
         EditText input=new EditText(this);input.setSingleLine(true);input.setHint("What would you like to do?");
         EditText emoji=new EditText(this);emoji.setSingleLine(true);emoji.setHint("Emoji  ·  e.g. 💧  📖  🌿");emoji.setTextSize(18);
@@ -375,7 +368,7 @@ public class MainActivity extends Activity {
             String value=input.getText().toString().trim();if(value.isEmpty())return;String symbol=emoji.getText().toString().trim();if(symbol.isEmpty())symbol=emojiFor(value);JSONArray a=tasks();
             if(index<0){addJsonTask(a,value,false);try{a.getJSONObject(a.length()-1).put("emoji",symbol);}catch(Exception ignored){}}
             else try{a.getJSONObject(index).put("text",value);a.getJSONObject(index).put("emoji",symbol);}catch(Exception ignored){}
-            saveTasks(a);refresh();if(!allDone())scheduleNext();
+            saveTasks(a);refresh();if(!afterNine()&&!allDone())scheduleNext();
         }).show();
     }
     void taskMenu(int index){new AlertDialog.Builder(this).setTitle("Task options").setItems(new String[]{"Edit task","Delete task"},(d,which)->{if(which==0)editTask(index);else new AlertDialog.Builder(this).setMessage("Delete this task?").setNegativeButton("Keep",null).setPositiveButton("Delete",(x,y)->{JSONArray a=tasks();a.remove(index);saveTasks(a);refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();}).show();}).show();}
@@ -416,14 +409,14 @@ public class MainActivity extends Activity {
         if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         try{
             if(requestCode==41){
-                JSONObject backup=new JSONObject();backup.put("format","daily-routine-backup-v1");backup.put("day",prefs.getString("day",""));backup.put("tasks",tasks());backup.put("interval_minutes",interval());backup.put("theme",theme);
+                JSONObject backup=new JSONObject();backup.put("format","daily-routine-backup-v1");backup.put("day",prefs.getString("day",""));backup.put("tasks",tasks());backup.put("temporary_tasks",temporaryTasks());backup.put("habit_history",new JSONArray(prefs.getString("habit_history","[]")));backup.put("interval_minutes",interval());backup.put("theme",theme);
                 try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(backup.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
                 Toast.makeText(this,"Backup saved.",Toast.LENGTH_LONG).show();
             } else if(requestCode==42){
                 StringBuilder raw=new StringBuilder();try(java.io.InputStream in=getContentResolver().openInputStream(data.getData());java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8))){String line;while((line=r.readLine())!=null)raw.append(line);}
                 JSONObject backup=new JSONObject(raw.toString());if(!"daily-routine-backup-v1".equals(backup.optString("format")))throw new Exception("Unsupported backup file");
                 JSONArray restored=backup.getJSONArray("tasks");for(int n=0;n<restored.length();n++){JSONObject t=restored.getJSONObject(n);if(!t.has("text"))throw new Exception("Invalid task data");if(!t.has("id"))t.put("id",UUID.randomUUID().toString());}
-                prefs.edit().putString("tasks",restored.toString()).putInt("interval_minutes",Math.max(5,Math.min(360,backup.optInt("interval_minutes",60)))).putInt("theme",Math.max(0,Math.min(3,backup.optInt("theme",0)))).apply();
+                prefs.edit().putString("permanent_tasks",restored.toString()).putString("temporary_tasks",backup.optJSONArray("temporary_tasks")==null?"[]":backup.optJSONArray("temporary_tasks").toString()).putString("habit_history",backup.optJSONArray("habit_history")==null?"[]":backup.optJSONArray("habit_history").toString()).putInt("interval_minutes",Math.max(5,Math.min(360,backup.optInt("interval_minutes",60)))).putInt("theme",Math.max(0,Math.min(3,backup.optInt("theme",0)))).apply();
                 theme=prefs.getInt("theme",0);root.setBackground(new ThemeBackground(theme));refresh();if(allDone()){cancelAlarm();AlarmReceiver.nextMorning(this);}else scheduleNext();
                 Toast.makeText(this,"Backup restored.",Toast.LENGTH_LONG).show();
             }
