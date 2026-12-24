@@ -34,16 +34,7 @@ public class MainActivity extends Activity {
         if(allDone()||!activationReached()) AlarmReceiver.nextMorning(this); else scheduleNext();
     }
 
-    void ensureToday(){
-        String today=new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date());
-        if(!today.equals(prefs.getString("day",""))){
-            prefs.edit().putString("day",today).putString("unlock_notice_day","").apply();
-            String raw=prefs.getString("tasks","");
-            try { JSONArray a=new JSONArray(raw); for(int i=0;i<a.length();i++)a.getJSONObject(i).put("done",false); prefs.edit().putString("tasks",a.toString()).apply(); }
-            catch(Exception e){prefs.edit().remove("tasks").apply();}
-        }
-        prefs.edit().putString("day",today).apply();
-    }
+    void ensureToday(){ RoutineState.ensureToday(this); }
     void ensureTasks(){
         if(prefs.getString("tasks","").isEmpty()){
             JSONArray a=new JSONArray();
@@ -54,15 +45,15 @@ public class MainActivity extends Activity {
     void addJsonTask(JSONArray a,String name,boolean done){JSONObject o=new JSONObject();try{o.put("id",UUID.randomUUID().toString());o.put("text",name);o.put("emoji",emojiFor(name));o.put("done",done);a.put(o);}catch(Exception ignored){}}
     JSONArray tasks(){try{return new JSONArray(prefs.getString("tasks","[]"));}catch(Exception e){return new JSONArray();}}
     void saveTasks(JSONArray a){prefs.edit().putString("tasks",a.toString()).apply();}
-    boolean allDone(){JSONArray a=tasks();if(a.length()==0)return true;for(int i=0;i<a.length();i++)if(!a.optJSONObject(i).optBoolean("done",false))return false;return true;}
+    boolean allDone(){return RoutineState.allDone(this);}
     int completed(){JSONArray a=tasks();int n=0;for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optBoolean("done",false))n++;return n;}
-    int interval(){return prefs.getInt("interval_minutes",60);}
+    int interval(){return RoutineState.intervalMinutes(this);}
     int activationHour(){return prefs.getInt("activation_hour",8);}
     int activationMinute(){return prefs.getInt("activation_minute",0);}
     boolean activationReached(){Calendar c=Calendar.getInstance();return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE)>=activationHour()*60+activationMinute();}
     String activationLabel(){return String.format(Locale.getDefault(),"%02d:%02d %s",((activationHour()+11)%12)+1,activationMinute(),activationHour()<12?"AM":"PM");}
     void chooseActivationTime(){Calendar c=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{prefs.edit().putInt("activation_hour",hour).putInt("activation_minute",minute).apply();cancelAlarm();if(activationReached()&&!allDone())scheduleNext();else AlarmReceiver.nextMorning(this);buildUi();},activationHour(),activationMinute(),false).show();}
-    void scheduleNext(){if(!allDone()&&activationReached())setAlarm(System.currentTimeMillis()+interval()*60*1000L);else if(!allDone())AlarmReceiver.nextMorning(this);}
+    void scheduleNext(){AlarmReceiver.scheduleNextReminder(this);}
     PendingIntent alarmPending(){Intent i=new Intent(this,AlarmReceiver.class);return PendingIntent.getBroadcast(this,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     void setAlarm(long when){
         AlarmManager am=(AlarmManager)getSystemService(ALARM_SERVICE);
