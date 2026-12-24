@@ -131,21 +131,42 @@ public class RoutineOverlayService extends Service {
         }
         TextView hint=label("Complete at least one habit to continue.",13,ink(),false);
         hint.setPadding(0,dp(8),0,dp(12));body.addView(hint);
-        Button remind=new Button(this);
-        remind.setAllCaps(false);remind.setTextColor(Color.WHITE);remind.setTextSize(16);
-        remind.setBackground(shape(accent(),dp(18)));
         int minutes=RoutineState.intervalMinutes(this);
         String intervalText=minutes<60?minutes+" minutes":minutes==60?"1 hour":(minutes/60)+" hour"+(minutes/60==1?"":"s")+(minutes%60==0?"":" "+(minutes%60)+" minutes");
-        remind.setText(doneCount()==tasks().length()?"All tasks completed · Close":"Remind me after "+intervalText);
-        remind.setEnabled(doneCount()>0);remind.setAlpha(doneCount()>0?1f:.5f);
+        int completedActivities=doneCount();
+        JSONArray todayTemporary=RoutineState.temporaryTasks(this);
+        String currentDay=RoutineState.todayKey();
+        for(int i=0;i<todayTemporary.length();i++){
+            JSONObject task=todayTemporary.optJSONObject(i);
+            if(task!=null&&currentDay.equals(task.optString("date",""))&&task.optBoolean("done",false))completedActivities++;
+        }
+        boolean canContinue=completedActivities>0;
+        LinearLayout actionRow=new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setGravity(Gravity.CENTER_VERTICAL);
+        Button remind=new Button(this);
+        remind.setAllCaps(false);remind.setTextColor(Color.WHITE);remind.setTextSize(15);
+        remind.setBackground(shape(accent(),dp(18)));
+        remind.setText(RoutineState.allDone(this)?"All tasks completed · Close":"Remind me after "+intervalText);
+        remind.setEnabled(canContinue);remind.setAlpha(canContinue?1f:.5f);
         remind.setOnClickListener(v->{
-            if(doneCount()==0)return;
+            if(!canContinue)return;
             if(RoutineState.allDone(this)){
                 AlarmReceiver.cancel(this);AlarmReceiver.nextMorning(this);
             }else AlarmReceiver.scheduleNextReminder(this);
             closeOverlay();
         });
-        body.addView(remind,new LinearLayout.LayoutParams(-1,dp(54)));
+        actionRow.addView(remind,new LinearLayout.LayoutParams(0,dp(54),1f));
+        Button changeTime=new Button(this);
+        changeTime.setAllCaps(false);changeTime.setText("Change");
+        changeTime.setTextSize(12);changeTime.setTextColor(ink());
+        changeTime.setMinWidth(0);changeTime.setPadding(dp(5),0,dp(5),0);
+        changeTime.setBackground(shape(0x22FFFFFF,dp(16)));
+        LinearLayout.LayoutParams changeParams=new LinearLayout.LayoutParams(dp(78),dp(46));
+        changeParams.leftMargin=dp(8);
+        actionRow.addView(changeTime,changeParams);
+        changeTime.setOnClickListener(v->changeReminderTime());
+        body.addView(actionRow,new LinearLayout.LayoutParams(-1,dp(54)));
         page.addView(body,new LinearLayout.LayoutParams(-1,-2));
         TextView footer=label("Your checklist will return at the next reminder.",12,ink(),false);
         footer.setGravity(Gravity.CENTER);footer.setPadding(0,dp(18),0,0);page.addView(footer);
@@ -157,6 +178,36 @@ public class RoutineOverlayService extends Service {
             android.graphics.PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.TOP|Gravity.START;
         try{wm.addView(overlay,lp);}catch(Exception e){overlay=null;stopSelf();}
+    }
+
+    private void changeReminderTime(){
+        String[] choices={"25 minutes","45 minutes","1 hour","90 minutes","2 hours","Custom time…"};
+        new AlertDialog.Builder(this).setTitle("Change reminder time").setItems(choices,(dialog,which)->{
+            if(which<5){
+                int[] values={25,45,60,90,120};
+                RoutineState.preferences(this).edit().putInt("interval_minutes",values[which]).apply();
+                renderOverlay();
+            }else{
+                EditText input=new EditText(this);
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                input.setSingleLine(true);
+                input.setHint("Minutes (5–360)");
+                input.setText(String.valueOf(RoutineState.intervalMinutes(this)));
+                new AlertDialog.Builder(this).setTitle("Custom reminder time")
+                    .setMessage("Choose a delay between 5 and 360 minutes.")
+                    .setView(input).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Save",(d,w)->{
+                        try{
+                            int value=Integer.parseInt(input.getText().toString().trim());
+                            if(value<5||value>360)throw new Exception();
+                            RoutineState.preferences(this).edit().putInt("interval_minutes",value).apply();
+                            renderOverlay();
+                        }catch(Exception e){
+                            Toast.makeText(this,"Choose between 5 and 360 minutes.",Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+            }
+        }).setNegativeButton("Cancel",null).show();
     }
 
     private TextView label(String s,int size,int color,boolean bold){
