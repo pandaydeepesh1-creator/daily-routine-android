@@ -1,5 +1,6 @@
 package com.daily.routine;
 
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -17,10 +18,21 @@ public class UnlockReceiver extends BroadcastReceiver {
 
         SharedPreferences prefs = RoutineState.preferences(context);
         String today = RoutineState.todayKey();
-        if (today.equals(prefs.getString("unlock_notice_day", ""))) return;
+        boolean firstUnlock = !today.equals(prefs.getString("unlock_notice_day", ""));
+        boolean reminderWasDueWhileLocked =
+            prefs.getBoolean("reminder_pending_unlock", false);
+        long nextReminder = RoutineState.nextReminderMillis(context);
+        boolean reminderIsDue = nextReminder > 0L
+            && nextReminder <= System.currentTimeMillis();
 
-        // Mark only after confirming that a reminder can be posted.
-        AlarmReceiver.show(context);
-        prefs.edit().putString("unlock_notice_day", today).apply();
+        if (!firstUnlock && !reminderWasDueWhileLocked && !reminderIsDue) return;
+
+        boolean posted = AlarmReceiver.show(context);
+        if (posted) {
+            SharedPreferences.Editor edit = prefs.edit()
+                .putBoolean("reminder_pending_unlock", false);
+            if (firstUnlock) edit.putString("unlock_notice_day", today);
+            edit.apply();
+        }
     }
 }
