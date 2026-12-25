@@ -11,10 +11,18 @@ import org.json.JSONObject;
 public class AlarmReceiver extends BroadcastReceiver {
     private static final int ALARM_REQUEST = 1;
     private static final int END_REQUEST = 2;
+    private static final int CYCLE_START_REQUEST = 3;
+    private static final String CYCLE_START_ACTION = "com.daily.routine.CYCLE_START";
 
     static PendingIntent alarmPending(Context c) {
         Intent i = new Intent(c, AlarmReceiver.class);
         return PendingIntent.getBroadcast(c, ALARM_REQUEST, i,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent cycleStartPending(Context c) {
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(CYCLE_START_ACTION);
+        return PendingIntent.getBroadcast(c, CYCLE_START_REQUEST, i,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -50,7 +58,10 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     static void cancel(Context c) {
         AlarmManager manager = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        if (manager != null) manager.cancel(alarmPending(c));
+        if (manager != null) {
+            manager.cancel(alarmPending(c));
+            manager.cancel(cycleStartPending(c));
+        }
         RoutineState.setNextReminderMillis(c, 0L);
         ReminderTimerService.stop(c);
     }
@@ -62,7 +73,9 @@ public class AlarmReceiver extends BroadcastReceiver {
     }
 
     static void nextMorning(Context c) {
-        schedule(c, RoutineState.nextActivationMillis(c));
+        AlarmManager manager = (AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+        if (manager == null) return;
+        schedulePending(c, manager, cycleStartPending(c), RoutineState.nextActivationMillis(c));
     }
 
     static void resumeReminder(Context c) {
@@ -145,14 +158,14 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void postChecklistReminder(Context c) {
+    private static void postLockScreenReminder(Context c) {
         if (Build.VERSION.SDK_INT >= 33
             && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
 
         Intent open = new Intent(c, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("show_reminder_overlay", true);
-        PendingIntent fullScreen = PendingIntent.getActivity(c, 2101, open,
+        PendingIntent content = PendingIntent.getActivity(c, 2101, open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationManager manager = (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -161,7 +174,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             NotificationChannel channel = manager.getNotificationChannel("routine_alarm");
             if (channel == null) {
                 channel = new NotificationChannel("routine_alarm", "Daily Routine reminders", NotificationManager.IMPORTANCE_HIGH);
-                channel.setDescription("Full-screen reminders for your daily checklist");
+                channel.setDescription("Lock-screen notifications for your daily checklist");
                 channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 manager.createNotificationChannel(channel);
             }
@@ -172,12 +185,11 @@ public class AlarmReceiver extends BroadcastReceiver {
             : new Notification.Builder(c);
         builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Your daily checklist is ready")
-            .setContentText("Tap to open your checklist.")
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setPriority(Notification.PRIORITY_MAX)
+            .setContentText("Unlock your phone to see the full checklist.")
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setPriority(Notification.PRIORITY_HIGH)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(fullScreen)
-            .setFullScreenIntent(fullScreen, true)
+            .setContentIntent(content)
             .setAutoCancel(true);
         try { manager.notify(2101, builder.build()); } catch (SecurityException ignored) {}
     }
@@ -192,7 +204,8 @@ public class AlarmReceiver extends BroadcastReceiver {
             return false;
         }
         if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(c)) return false;
-        postChecklistReminder(c);
+        NotificationManager notifications = (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (notifications != null) notifications.cancel(2101);
         try {
             RoutineOverlayService.launch(c);
         } catch (RuntimeException backgroundStartBlocked) {
@@ -228,6 +241,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         RoutineState.ensureToday(c);
         RoutineState.processEndOfDay(c);
+        boolean cycleStart = i != null && CYCLE_START_ACTION.equals(i.getAction());
         if (RoutineState.afterDeadline(c)) {
             c.stopService(new Intent(c, RoutineOverlayService.class));
             cancel(c);
@@ -237,6 +251,16 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (RoutineState.allDone(c)) {
             cancel(c);
             nextMorning(c);
+            return;
+        }
+        if (cycleStart) {
+            KeyguardManager cycleKeyguard = (KeyguardManager)c.getSystemService(Context.KEYGUARD_SERVICE);
+            if (cycleKeyguard != null && cycleKeyguard.isKeyguardLocked()) {
+                RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock", true).apply();
+                postLockScreenReminder(c);
+            } else {
+                show(c);
+            }
             return;
         }
         if (RoutineState.completedActivities(c) == 0) {
@@ -260,6 +284,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         KeyguardManager keyguard = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock", true).apply();
+            postLockScreenReminder(c);
             return;
         }
         show(c);
