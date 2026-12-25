@@ -97,8 +97,11 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         long next = RoutineState.nextReminderMillis(c);
         if (next <= 0L) {
-            next = System.currentTimeMillis() + RoutineState.intervalMinutes(c) * 60000L;
-            RoutineState.setNextReminderMillis(c, next);
+            // A reminder has already been delivered. Do not start another
+            // countdown merely because the app was opened or the phone unlocked.
+            // The user starts the next interval explicitly with "Remind me again".
+            cancel(c);
+            return;
         }
         long cutoff = RoutineState.nextDeadlineMillis(c);
         if (next > cutoff) next = cutoff;
