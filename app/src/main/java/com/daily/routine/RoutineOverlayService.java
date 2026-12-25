@@ -73,9 +73,9 @@ public class RoutineOverlayService extends Service {
         if(vibrator==null || !vibrator.hasVibrator())return;
         try{
             if(Build.VERSION.SDK_INT>=26){
-                vibrator.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
+                vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,180,100,180},-1));
             }else{
-                vibrator.vibrate(120);
+                vibrator.vibrate(360);
             }
         }catch(SecurityException ignored){}
     }
