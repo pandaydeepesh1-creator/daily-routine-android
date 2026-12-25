@@ -17,15 +17,20 @@ public class RoutineOverlayService extends Service {
     private static final String CHANNEL="routine_overlay_service";
     private static final int NOTIFICATION=2101;
 
-    static void launch(Context c) {
+    static boolean launch(Context c) {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(c)) {
             Intent i=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("request_overlay_permission",true);
-            c.startActivity(i);
-            return;
+            try { c.startActivity(i); } catch (RuntimeException blocked) { return false; }
+            return false;
         }
         Intent i=new Intent(c,RoutineOverlayService.class);
-        if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i); else c.startService(i);
+        try {
+            if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i); else c.startService(i);
+            return true;
+        } catch (RuntimeException backgroundStartBlocked) {
+            return false;
+        }
     }
 
     @Override public void onCreate() {
@@ -48,9 +53,11 @@ public class RoutineOverlayService extends Service {
         RoutineState.processEndOfDay(this);
         if(RoutineState.afterDeadline(this) || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        boolean checklistWasNotVisible = overlay == null;
         showOverlay();
-        // Every service start represents a fresh checklist reminder, even if the overlay is already visible.
-        vibrateForChecklist();
+        // Vibrate only when a checklist is actually placed on screen, not on a redraw
+        // or a duplicate service start while the same checklist is already visible.
+        if (checklistWasNotVisible && overlay != null) vibrateForChecklist();
         return START_NOT_STICKY;
     }
 
@@ -66,9 +73,9 @@ public class RoutineOverlayService extends Service {
         if(vibrator==null || !vibrator.hasVibrator())return;
         try{
             if(Build.VERSION.SDK_INT>=26){
-                vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,180,100,180},-1));
+                vibrator.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
             }else{
-                vibrator.vibrate(360);
+                vibrator.vibrate(120);
             }
         }catch(SecurityException ignored){}
     }

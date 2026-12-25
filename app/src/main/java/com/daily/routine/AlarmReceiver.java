@@ -206,13 +206,13 @@ public class AlarmReceiver extends BroadcastReceiver {
             return false;
         }
         if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(c)) return false;
+        // Do not consume the pending reminder until Android accepts the checklist launch.
+        // If the launch is blocked, UnlockReceiver can try again on the next unlock.
+        boolean launched = RoutineOverlayService.launch(c);
+        if (!launched) return false;
+
         NotificationManager notifications = (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications != null) notifications.cancel(2101);
-        try {
-            RoutineOverlayService.launch(c);
-        } catch (RuntimeException backgroundStartBlocked) {
-            // The full-screen alarm notification remains available as the Android-approved fallback.
-        }
         RoutineState.preferences(c).edit()
             .putString("unlock_notice_day", RoutineState.todayKey(c))
             .putBoolean("reminder_pending_unlock", false)
