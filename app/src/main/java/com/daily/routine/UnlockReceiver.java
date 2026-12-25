@@ -30,6 +30,11 @@ public class UnlockReceiver extends BroadcastReceiver {
 
         if (!firstUnlock && !reminderWasDueWhileLocked && !reminderIsDue) return;
 
+        // A locked reminder is handled by the foreground service that was
+        // started by the reminder alarm. It is already listening for unlock,
+        // so do not try to start a second background service here.
+        if (reminderWasDueWhileLocked) return;
+
         boolean posted = AlarmReceiver.show(context);
         if (posted) {
             SharedPreferences.Editor edit = prefs.edit()

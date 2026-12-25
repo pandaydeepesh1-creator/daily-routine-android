@@ -15,7 +15,19 @@ public class RoutineOverlayService extends Service {
     private WindowManager wm;
     private View overlay;
     private static final String CHANNEL="routine_overlay_service";
-    private static final int NOTIFICATION=2101;
+    private static final int NOTIFICATION=2103;
+    private static final String ACTION_WAIT_FOR_UNLOCK="com.daily.routine.WAIT_FOR_UNLOCK";
+    private BroadcastReceiver unlockReceiver;
+    private boolean waitingForUnlock=false;
+
+    static void waitForUnlock(Context c) {
+        Intent i=new Intent(c,RoutineOverlayService.class).setAction(ACTION_WAIT_FOR_UNLOCK);
+        try {
+            if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i); else c.startService(i);
+        } catch(RuntimeException blocked) {
+            // UnlockReceiver remains as a fallback if Android refuses this start.
+        }
+    }
 
     static boolean launch(Context c) {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(c)) {
@@ -40,7 +52,7 @@ public class RoutineOverlayService extends Service {
         if(Build.VERSION.SDK_INT>=26)n=new Notification.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Daily Routine is active")
-            .setContentText("Your checklist is waiting.")
+            .setContentText("Your checklist will appear when you unlock your phone.")
             .setOngoing(true).build();
         else n=new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Daily Routine is active").setOngoing(true).build();
@@ -53,12 +65,51 @@ public class RoutineOverlayService extends Service {
         RoutineState.processEndOfDay(this);
         if(RoutineState.afterDeadline(this) || RoutineState.allDone(this) || !RoutineState.activationReached(this)){stopSelf();return START_NOT_STICKY;}
         if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
-        boolean checklistWasNotVisible = overlay == null;
-        showOverlay();
-        // Vibrate only when a checklist is actually placed on screen, not on a redraw
-        // or a duplicate service start while the same checklist is already visible.
-        if (checklistWasNotVisible && overlay != null) vibrateForChecklist();
+        android.app.KeyguardManager keyguard=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+        if(keyguard!=null && keyguard.isKeyguardLocked()) {
+            waitUntilUnlocked();
+            return START_NOT_STICKY;
+        }
+        showChecklistNow();
         return START_NOT_STICKY;
+    }
+
+    private void waitUntilUnlocked() {
+        if(waitingForUnlock)return;
+        waitingForUnlock=true;
+        unlockReceiver=new BroadcastReceiver() {
+            @Override public void onReceive(Context context,Intent intent) {
+                if(!Intent.ACTION_USER_PRESENT.equals(intent.getAction()))return;
+                showChecklistNow();
+            }
+        };
+        IntentFilter filter=new IntentFilter(Intent.ACTION_USER_PRESENT);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(unlockReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(unlockReceiver,filter);
+    }
+
+    private void showChecklistNow() {
+        if(waitingForUnlock && unlockReceiver!=null) {
+            try { unregisterReceiver(unlockReceiver); } catch(IllegalArgumentException ignored) {}
+            unlockReceiver=null;
+            waitingForUnlock=false;
+        }
+        android.app.KeyguardManager keyguard=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+        if(keyguard!=null && keyguard.isKeyguardLocked()) {
+            waitUntilUnlocked();
+            return;
+        }
+        boolean checklistWasNotVisible=overlay==null;
+        showOverlay();
+        if(checklistWasNotVisible && overlay!=null) {
+            NotificationManager notifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(notifications!=null)notifications.cancel(2101);
+            RoutineState.preferences(this).edit()
+                .putBoolean("reminder_pending_unlock",false)
+                .putString("unlock_notice_day",RoutineState.todayKey())
+                .apply();
+            vibrateForChecklist();
+        }
     }
 
     private void vibrateForChecklist(){
@@ -272,6 +323,10 @@ public class RoutineOverlayService extends Service {
                 nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Checklist screen service",NotificationManager.IMPORTANCE_LOW));
         }
     }
-    @Override public void onDestroy(){if(overlay!=null){try{wm.removeView(overlay);}catch(Exception ignored){}overlay=null;}super.onDestroy();}
+    @Override public void onDestroy(){
+        if(unlockReceiver!=null){try{unregisterReceiver(unlockReceiver);}catch(Exception ignored){}unlockReceiver=null;}
+        if(overlay!=null){try{wm.removeView(overlay);}catch(Exception ignored){}overlay=null;}
+        super.onDestroy();
+    }
     @Override public IBinder onBind(Intent intent){return null;}
 }

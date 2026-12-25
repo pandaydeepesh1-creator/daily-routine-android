@@ -262,6 +262,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             KeyguardManager cycleKeyguard = (KeyguardManager)c.getSystemService(Context.KEYGUARD_SERVICE);
             if (cycleKeyguard != null && cycleKeyguard.isKeyguardLocked()) {
                 RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock", true).apply();
+                RoutineOverlayService.waitForUnlock(c);
                 postLockScreenReminder(c);
             } else {
                 show(c);
@@ -289,6 +290,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         KeyguardManager keyguard = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             RoutineState.preferences(c).edit().putBoolean("reminder_pending_unlock", true).apply();
+            RoutineOverlayService.waitForUnlock(c);
             postLockScreenReminder(c);
             return;
         }
