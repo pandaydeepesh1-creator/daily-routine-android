@@ -58,10 +58,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     static void cancel(Context c) {
         AlarmManager manager = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        if (manager != null) {
-            manager.cancel(alarmPending(c));
-            manager.cancel(cycleStartPending(c));
-        }
+        if (manager != null) manager.cancel(alarmPending(c));
         RoutineState.setNextReminderMillis(c, 0L);
         ReminderTimerService.stop(c);
     }
