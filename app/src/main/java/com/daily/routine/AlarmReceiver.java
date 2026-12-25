@@ -69,6 +69,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         schedulePending(c, manager, alarmPending(c), at);
     }
 
+    static void cancelCycleStart(Context c) {
+        AlarmManager manager = (AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+        if (manager != null) manager.cancel(cycleStartPending(c));
+    }
+
     static void nextMorning(Context c) {
         AlarmManager manager = (AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
         if (manager == null) return;
