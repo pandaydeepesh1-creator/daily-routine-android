@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         try{if(Build.VERSION.SDK_INT>=23)am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarmPending());else am.setExact(AlarmManager.RTC_WAKEUP,when,alarmPending());}
         catch(SecurityException e){am.set(AlarmManager.RTC_WAKEUP,when,alarmPending());}
     }
-    void cancelAlarm(){AlarmReceiver.cancel(this);}
+    void cancelAlarm(){((AlarmManager)getSystemService(ALARM_SERVICE)).cancel(alarmPending());}
 
     int themePaperColor(int t){return t==1?0xFFEAF3F7:t==2?0xFFF2ECF8:t==3?0xFFE8F0E5:0xFFF5EBDD;}
     int themeInkColor(int t){return t==1?0xFF294B5A:t==2?0xFF514064:t==3?0xFF314A38:0xFF35483A;}
